@@ -282,4 +282,4 @@ class SmartPlug:
         await self.call("edit_schedule_rule", {**rule, "enable": bool(enabled)})
 
     async def remove_schedules(self, rule_ids: list[str]) -> None:
-        await self.call("remove_schedule_rules", {"remove_ids": list(rule_ids)})
+        await self.call("remove_schedule_rules", {"remove_all": False, "rule_list": [{"id": i} for i in rule_ids]})

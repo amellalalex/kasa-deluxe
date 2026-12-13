@@ -226,7 +226,11 @@ class FakePlug:
             s["schedules"] = [p if r["id"] == p.get("id") else r for r in s["schedules"]]
             return 0, {}
         if method == "remove_schedule_rules":
-            s["schedules"] = [r for r in s["schedules"] if r["id"] not in p.get("remove_ids", [])]
+            # The real plug answers -1008 to any other format, and to ids it doesn't have.
+            ids = {r.get("id") for r in p.get("rule_list") or []}
+            if not p.get("remove_all") and (not ids or ids - {r["id"] for r in s["schedules"]}):
+                return -1008, {}
+            s["schedules"] = [] if p.get("remove_all") else [r for r in s["schedules"] if r["id"] not in ids]
             return 0, {}
         if method == "device_reboot":
             self.sessions.clear()
