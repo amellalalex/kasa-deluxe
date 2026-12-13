@@ -193,7 +193,7 @@ read the REST API.
 
 ## 6. Testing and status
 
-- **31 automated tests** cover the key-exchange maths on every supported curve,
+- **33 automated tests** cover the key-exchange maths on every supported curve,
   password-hashing vectors checked against OpenSSL, the full encrypted session,
   automatic re-login, the REST API, login, costs, managing plugs, and the rule that a wrong
   password is never retried.

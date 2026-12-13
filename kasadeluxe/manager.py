@@ -71,6 +71,7 @@ class Runner:
             "name_override": self.row["name_override"],
             "tplink_name": self.info.get("nickname"),
             "account": self.row["account"],
+            "confirm_off": bool(self.row["confirm_off"]),
             "host": self.row["host"],
             "port": self.row["port"],
             "status": self.status,
@@ -185,7 +186,7 @@ class Runner:
 
 def _new_row(id: str, host: str, port: int, account: str, mac: str = "", name: str | None = None) -> dict:
     return {"id": id, "mac": mac, "host": host, "port": port, "account": account, "name_override": name,
-            "added_ts": time.time(), "removed_ts": None}  # fmt: skip
+            "added_ts": time.time(), "removed_ts": None, "confirm_off": 0}  # fmt: skip
 
 
 def clean_host(host: str) -> str:
@@ -289,11 +290,15 @@ class Manager:
         return new
 
     async def update(self, device_id: str, changes: dict) -> Runner:
-        """Change name_override (None = follow the TP-Link name), host, port or account."""
+        """Change name_override (None = follow the TP-Link name), confirm_off, host, port or account."""
         async with self._changing:
             r = self.runners[device_id]
             if "name_override" in changes:
                 r.row["name_override"] = (changes["name_override"] or "").strip() or None
+                self.store.save_device(r.row)
+                r.publish_summary()
+            if changes.get("confirm_off") is not None:
+                r.row["confirm_off"] = int(changes["confirm_off"])
                 self.store.save_device(r.row)
                 r.publish_summary()
             conn = {k: changes[k] for k in ("host", "port", "account") if changes.get(k) is not None}
@@ -333,7 +338,7 @@ def known_devices(cfg: Config) -> list[DeviceConfig]:
         if row["removed_ts"] is None:
             acct = cfg.account(row["account"])
             out.append(DeviceConfig(row["id"], row["host"], row["port"], acct.username if acct else "",
-                                    acct.password if acct else "", row["account"]))  # fmt: skip
+                                    acct.password if acct else "", row["account"], bool(row["confirm_off"])))  # fmt: skip
     for d in cfg.devices:
         if all(row["id"] != d.id for row in rows):
             acct = cfg.account(f"device:{d.id}") or cfg.account(d.account or cfg.default_account())

@@ -18,6 +18,21 @@ function toast(msg, bad) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), bad ? 6000 : 3000);
 }
 
+class Cancelled extends Error {}
+/** Ask before cutting power to a plug marked "ask before turning off". Resolves to true only on an explicit yes. */
+function confirmOff(path, message) {
+  const id = decodeURIComponent(path.split("/")[3]), now = /\/(power|toggle)$/.test(path), dlg = $("dConfirm");
+  if (dlg.open) return Promise.resolve(false);
+  $("kName").textContent = devices.get(id)?.name || id; $("kMsg").textContent = message;
+  $("kYes").textContent = now ? "Turn off" : "Continue"; dlg.querySelector("h2").firstChild.data = now ? "Turn off " : "Allow power to be cut to ";
+  return new Promise((done) => {
+    dlg.returnValue = "";
+    $("kYes").onclick = () => dlg.close("yes"); $("kNo").onclick = () => dlg.close();
+    dlg.onclose = () => done(dlg.returnValue === "yes"); // Escape counts as no
+    dlg.showModal();
+  });
+}
+
 async function api(path, opts = {}) {
   const r = await fetch(path, {
     ...opts, headers: opts.body ? { "Content-Type": "application/json" } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -26,13 +41,17 @@ async function api(path, opts = {}) {
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 && j.detail === "login required") showLogin();
     const d = j.detail;
+    if (r.status === 409 && d?.code === "confirm_off") {
+      if (!await confirmOff(path, d.message)) throw new Cancelled();
+      return api(path + (path.includes("?") ? "&" : "?") + "confirm=true", opts);
+    }
     throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map((e) => e.msg).join("; ") : r.statusText);
   }
   return r.json();
 }
 const devPath = (id, p = "") => `/api/devices/${encodeURIComponent(id)}${p}`;
 const dev = (p) => devPath(devId, p);
-async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message, true); } setTimeout(refreshPlug, 400); }
+async function act(fn, ok) { try { await fn(); if (ok) toast(ok); } catch (e) { if (!(e instanceof Cancelled)) toast(e.message, true); } setTimeout(refreshPlug, 400); }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
@@ -234,7 +253,7 @@ function updateCard(id) {
   const d = devices.get(id), c = cardOf(id); if (!d || !c) return;
   const s = d.sample || {}, o = overview?.devices[id], online = d.status === "online", set = (f, v) => { c.querySelector(`[data-f=${f}]`).innerHTML = v; };
   c.classList.toggle("stale", !online);
-  const name = c.querySelector(".name"); name.textContent = name.title = d.name;
+  const name = c.querySelector(".name"); name.textContent = (d.confirm_off ? "🔒 " : "") + d.name; name.title = d.name + (d.confirm_off ? " (asks before turning off)" : "");
   const pill = c.querySelector(".pill"); pill.className = "pill " + d.status; pill.textContent = !online ? d.status.replace("_", " ") : s.on ? "on" : "off";
   const sw = c.querySelector(".switch"); sw.disabled = !online; sw.classList.toggle("on", !!s.on); sw.setAttribute("aria-pressed", !!s.on); sw.setAttribute("aria-label", `Power for ${d.name}`);
   c.querySelector(".watts span").textContent = fmtW(s.power_w);
@@ -268,8 +287,8 @@ async function loadAllEvents() { try { $("oEvents").innerHTML = (await api("/api
 $("plugs").onclick = async (ev) => {
   const sw = ev.target.closest(".switch"); if (!sw) return;
   const id = sw.closest(".plug").dataset.id, on = !sw.classList.contains("on");
-  sw.disabled = true; sw.classList.toggle("on", on);
-  try { await api(devPath(id, "/power"), { method: "POST", body: { on } }); const d = devices.get(id); if (d?.sample) d.sample.on = on; } catch (e) { toast(e.message, true); }
+  sw.disabled = true; if (on || !devices.get(id)?.confirm_off) sw.classList.toggle("on", on);
+  try { await api(devPath(id, "/power"), { method: "POST", body: { on } }); const d = devices.get(id); if (d?.sample) d.sample.on = on; } catch (e) { if (!(e instanceof Cancelled)) toast(e.message, true); }
   updateCard(id); loadAllEvents();
 };
 
@@ -308,6 +327,7 @@ function showSummary(d) {
   if (!isEditing("nick")) $("nick").value = d.tplink_name || "";
   if (!isEditing("local")) $("local").value = d.name_override || "";
   $("local").placeholder = d.tplink_name || "same as TP-Link name"; $("localClear").hidden = !d.name_override;
+  $("confirmOff").checked = !!d.confirm_off;
   const ds = i.default_states;
   if (ds && !isEditing("defState")) $("defState").value = ds.type === "custom" ? (ds.state?.on ? "on" : "off") : "last_states";
 }
@@ -356,9 +376,10 @@ function showSettings(s) {
 }
 function weekdays(mask) { if (mask === 127 || mask == null) return "every day"; if (mask === 62) return "weekdays"; if (mask === 65) return "weekends"; return DAYS.map((d, i) => mask & (1 << i) ? d : "·").join(""); }
 
-$("sw").onclick = () => { const on = !$("sw").classList.contains("on"); $("sw").classList.toggle("on", on); act(() => api(dev("/power"), { method: "POST", body: { on } })); };
+$("sw").onclick = () => { const on = !$("sw").classList.contains("on"); if (on || !devices.get(devId)?.confirm_off) $("sw").classList.toggle("on", on); act(() => api(dev("/power"), { method: "POST", body: { on } })); };
 document.querySelectorAll("#led button").forEach((b) => b.onclick = () => act(() => api(dev("/led"), { method: "PUT", body: { rule: b.dataset.v } }), "LED updated"));
 $("nickSave").onclick = () => act(() => api(dev("/name"), { method: "PUT", body: { name: $("nick").value.trim() } }), "Plug renamed");
+$("confirmOff").onchange = () => { const on = $("confirmOff").checked; act(() => api(dev(""), { method: "PATCH", body: { confirm_off: on } }), on ? "Will ask before turning off" : "Will turn off without asking"); };
 const setLocalName = (name) => { $("local").blur(); act(() => api(dev(""), { method: "PATCH", body: { name } }), "Name saved"); };
 $("localSave").onclick = () => setLocalName($("local").value.trim() || null);
 $("localClear").onclick = () => setLocalName(null);
@@ -380,7 +401,7 @@ $("scList").onclick = (ev) => {
   if (sid) act(() => api(dev(`/schedules/${encodeURIComponent(sid)}`), { method: "PATCH", body: { enabled: ev.target.checked } }));
 };
 $("reconnect").onclick = () => act(() => api(dev("/reconnect"), { method: "POST" }), "Reconnecting…");
-$("reboot").onclick = () => confirm("Reboot the plug? Power to the load is interrupted briefly.") && act(() => api(dev("/reboot"), { method: "POST" }), "Rebooting");
+$("reboot").onclick = () => (devices.get(devId)?.confirm_off || confirm("Reboot the plug? Power to the load is interrupted briefly.")) && act(() => api(dev("/reboot"), { method: "POST" }), "Rebooting");
 $("remove").onclick = () => { $("rName").textContent = devices.get(devId)?.name || ""; $("dRemove").showModal(); };
 $("rYes").onclick = async () => {
   const id = devId; $("dRemove").close();

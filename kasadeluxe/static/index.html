@@ -133,6 +133,7 @@ applyTint(savedTint());
     <div class="row"><label for="nick">TP-Link name</label><input id="nick" maxlength="64" style="flex:1;min-width:120px" title="Renames the plug itself, so it also changes in the Kasa app"><button class="btn" id="nickSave">Rename plug</button></div>
     <div class="row"><label for="price">Price per kWh</label><input type="number" id="price" min="0" step="any"> from <span id="priceStart"></span><button class="btn" id="priceSave">Save</button><button class="btn" id="priceClear" hidden>Remove this price</button></div>
     <div class="note" id="priceNote" style="margin:-4px 0 10px"></div>
+    <div class="row"><label for="confirmOff">Ask before turning off</label><input type="checkbox" id="confirmOff">
     <div class="row"><label>LED</label>
       <div class="seg" id="led"><button data-v="always">On</button><button data-v="night_mode">Night mode</button><button data-v="never">Off</button></div></div>
     <div class="row"><label>Auto-off</label><input type="checkbox" id="aoOn"> after <input type="number" id="aoMin" min="1" max="1440"> min <button class="btn" id="aoSave">Save</button></div>
@@ -201,6 +202,12 @@ applyTint(savedTint());
   <div class="row" style="margin:16px 0 0"><label for="exact">Match a color</label><input type="color" id="exact"></div>
   <p class="note">Shades are adjusted so text stays readable. Saved in this browser.</p>
   <div class="actions"><button class="btn" id="colorReset">Reset</button><button class="btn primary" data-close>Done</button></div>
+</dialog>
+
+<dialog id="dConfirm" aria-describedby="kMsg">
+  <h2>Turn off <span id="kName"></span>?</h2>
+  <p id="kMsg"></p>
+  <div class="actions"><button class="btn" id="kNo" autofocus>Cancel</button><button class="btn danger solid" id="kYes"></button></div>
 </dialog>
 
 <dialog id="dRemove">

@@ -30,6 +30,7 @@ def _pick_device(a) -> config_mod.DeviceConfig:
             id="cli", host=a.host, port=a.port,
             username=a.username or (base.username if base else os.environ.get("KASA_USERNAME", "")),
             password=base.password if base else os.environ.get("KASA_PASSWORD", ""),
+            confirm_off=getattr(base, "confirm_off", False),
         )  # fmt: skip
     for d in devices:
         if a.device in (None, d.id):
@@ -37,8 +38,19 @@ def _pick_device(a) -> config_mod.DeviceConfig:
     raise SystemExit("No such plug: pass --host, or add one in the app")
 
 
+def _confirm_off(a, dc) -> None:
+    """Plugs marked "ask before turning off" in the app need a yes here too."""
+    if a.cmd not in ("off", "toggle") or not dc.confirm_off or a.yes:
+        return
+    if not sys.stdin.isatty():
+        raise SystemExit(f"{dc.id} is set to ask before turning off; add --yes to confirm")
+    if input(f"Cut the power to {dc.id}? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise SystemExit("cancelled")
+
+
 async def _run(a) -> object:
     dc = _pick_device(a)
+    _confirm_off(a, dc)
     t = TpapTransport(dc.host, port=dc.port, username=dc.username, password=dc.password)
     plug = SmartPlug(t)
     try:
@@ -78,6 +90,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--host", help="plug IP (overrides config)")
     ap.add_argument("--port", type=int, default=80)
     ap.add_argument("--username", help="TP-Link account email (password from config or KASA_PASSWORD)")
+    ap.add_argument("-y", "--yes", action="store_true", help="turn off without asking, for plugs set to ask first")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in [("info", "device info"), ("on", "turn on"), ("off", "turn off"), ("toggle", "toggle relay"),
                       ("power", "live power/voltage/current/energy"), ("settings", "LED, auto-off, protection, ..."),

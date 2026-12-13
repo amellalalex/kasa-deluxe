@@ -111,6 +111,7 @@ class UpdateDeviceBody(BaseModel):
     host: str | None = Field(default=None, min_length=1, max_length=253)
     port: int | None = Field(default=None, ge=1, le=65535)
     account: str | None = None
+    confirm_off: bool | None = Field(default=None, description="ask before anything that cuts this plug's power")
 
 
 class PriceBody(BaseModel):
@@ -195,6 +196,11 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         if saved is None:
             raise HTTPException(504, "plug unreachable and nothing saved yet")
         return {**saved[1], "saved_at": saved[0]}
+
+    def guard_off(r: Runner, confirm: bool, what: str) -> None:
+        """Plugs marked "ask before turning off" need ?confirm=true for anything that cuts their power."""
+        if r.row["confirm_off"] and not confirm:
+            raise HTTPException(409, {"code": "confirm_off", "message": what.format(name=r.name)})
 
     def chosen(device: list[str] | None) -> list[str]:
         for d in device or []:
@@ -413,16 +419,20 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         return runner(device_id).summary()
 
     @app.post("/api/devices/{device_id}/power", dependencies=[api])
-    async def set_power(device_id: str, body: PowerBody):
+    async def set_power(device_id: str, body: PowerBody, confirm: bool = False):
         r = runner(device_id)
+        if not body.on:
+            guard_off(r, confirm, "This cuts the power to {name} right away.")
         await act(r, r.plug.set_on(body.on))
         r.info["device_on"] = body.on  # so the poller does not log it again
         store.add_event(device_id, "on" if body.on else "off", "api")
         return {"on": body.on}
 
     @app.post("/api/devices/{device_id}/toggle", dependencies=[api])
-    async def toggle(device_id: str):
+    async def toggle(device_id: str, confirm: bool = False):
         r = runner(device_id)
+        if r.row["confirm_off"] and not confirm and (await act(None, r.plug.info())).get("device_on"):
+            guard_off(r, confirm, "This cuts the power to {name} right away.")
         on = await act(r, r.plug.toggle())
         r.info["device_on"] = on
         store.add_event(device_id, "on" if on else "off", "api")
@@ -496,8 +506,10 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.put("/api/devices/{device_id}/auto-off", dependencies=[api])
-    async def set_auto_off(device_id: str, body: AutoOffBody):
+    async def set_auto_off(device_id: str, body: AutoOffBody, confirm: bool = False):
         r = runner(device_id)
+        if body.enable:
+            guard_off(r, confirm, "Auto-off will cut the power to {name} every time it has been on for the set time.")
         await act(r, r.plug.set_auto_off(body.enable, body.delay_min))
         return {"ok": True}
 
@@ -520,8 +532,10 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/devices/{device_id}/countdown", dependencies=[api])
-    async def set_countdown(device_id: str, body: CountdownBody):
+    async def set_countdown(device_id: str, body: CountdownBody, confirm: bool = False):
         r = runner(device_id)
+        if not body.on:
+            guard_off(r, confirm, "This timer will cut the power to {name} when it runs out.")
         await act(r, r.plug.set_countdown(body.seconds, body.on))
         return {"ok": True}
 
@@ -537,8 +551,10 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         return await act(r, r.plug.schedules())
 
     @app.post("/api/devices/{device_id}/schedules", dependencies=[api])
-    async def add_schedule(device_id: str, body: ScheduleBody):
+    async def add_schedule(device_id: str, body: ScheduleBody, confirm: bool = False):
         r = runner(device_id)
+        if not body.on:
+            guard_off(r, confirm, "This schedule will cut the power to {name} each time it runs.")
         await act(r, r.plug.add_schedule(body.minute_of_day, body.on, body.week_days))
         return {"ok": True}
 
@@ -558,15 +574,16 @@ def create_app(cfg: config_mod.Config | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.post("/api/devices/{device_id}/reboot", dependencies=[api])
-    async def reboot(device_id: str):
+    async def reboot(device_id: str, confirm: bool = False):
         r = runner(device_id)
+        guard_off(r, confirm, "Rebooting the plug briefly cuts the power to {name}.")
         await act(r, r.plug.reboot())
         store.add_event(device_id, "reboot", "api")
         return {"ok": True}
 
     @app.post("/api/devices/{device_id}/raw", dependencies=[api])
     async def raw(device_id: str, body: RawBody):
-        """Send any SMART method, e.g. {"method":"get_wireless_scan_info"}."""
+        """Send any SMART method, e.g. {"method":"get_wireless_scan_info"}. Sent as is, without off confirmation."""
         r = runner(device_id)
         return await act(r, r.plug.call(body.method, body.params))
 

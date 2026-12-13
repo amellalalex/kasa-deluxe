@@ -30,6 +30,7 @@ class DeviceConfig:
     username: str = ""  # per-device credentials; empty = use `account`
     password: str = field(default="", repr=False)
     account: str = ""
+    confirm_off: bool = False
 
 
 @dataclass

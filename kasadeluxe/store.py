@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_dev_ts ON events(device, ts);
 CREATE TABLE IF NOT EXISTS devices (
     id TEXT PRIMARY KEY, mac TEXT NOT NULL DEFAULT '', host TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 80,
-    account TEXT NOT NULL, name_override TEXT, added_ts REAL NOT NULL, removed_ts REAL
+    account TEXT NOT NULL, name_override TEXT, added_ts REAL NOT NULL, removed_ts REAL,
+    confirm_off INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS energy_hourly (
@@ -74,6 +75,9 @@ class Store:
             os.chmod(path, 0o600)  # holds the session-signing secret and Matter pairing codes
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        if "confirm_off" not in {r["name"] for r in self._db.execute("PRAGMA table_info(devices)")}:  # older database
+            self._db.execute("ALTER TABLE devices ADD COLUMN confirm_off INTEGER NOT NULL DEFAULT 0")
+            self._db.commit()
 
     def close(self) -> None:
         with self._lock:
@@ -110,8 +114,8 @@ class Store:
 
     def save_device(self, d: dict) -> None:
         self._write(
-            "INSERT OR REPLACE INTO devices (id, mac, host, port, account, name_override, added_ts, removed_ts) "
-            "VALUES (:id, :mac, :host, :port, :account, :name_override, :added_ts, :removed_ts)", d)  # fmt: skip
+            "INSERT OR REPLACE INTO devices (id, mac, host, port, account, name_override, added_ts, removed_ts, confirm_off) "
+            "VALUES (:id, :mac, :host, :port, :account, :name_override, :added_ts, :removed_ts, :confirm_off)", {"confirm_off": 0, **d})  # fmt: skip
 
     # -------------------------------------------------------------- cached device state
     def cache_put(self, device: str, key: str, value: Any, ts: float | None = None) -> None:

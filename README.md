@@ -64,6 +64,11 @@ for anything beyond that. Scripts can use `token` instead.
 ### Names, prices and removing plugs
 
 - A plug shows its TP-Link name unless you give it a different one for this app.
+- **Ask before turning off** (in a plug's settings) is for things like a server. Turning it
+  off, rebooting the plug, and adding an off timer, off schedule or auto-off then need a
+  second yes. The API answers 409 until you add `?confirm=true`, and the command line asks or
+  takes `--yes`. It can't stop the plug's own button, the Kasa app, other Matter apps, `/raw`,
+  or timers and schedules already set.
 - The price per kWh is the plug's own if you set one, else the price for all plugs, else the
   one in the Kasa app. You choose the date a new price applies from. Time-of-use pricing
   isn't supported.

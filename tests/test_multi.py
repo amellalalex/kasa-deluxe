@@ -355,3 +355,53 @@ def test_refuses_to_listen_openly_without_password():
     assert check_exposure(Config(bind="127.0.0.1"))
     assert check_exposure(Config(bind="0.0.0.0", password="x")) is None
     assert check_exposure(Config(bind="0.0.0.0", token="x")) is None
+
+
+# ------------------------------------------------------------------ ask before turning off
+
+
+def test_confirm_off(heater, tmp_path, monkeypatch):
+    plug, port = heater
+    cfg = make_cfg(tmp_path)
+    with TestClient(create_app(cfg)) as c:
+        base = f"/api/devices/{add(c, port).json()['id']}"
+        assert c.get(base).json()["confirm_off"] is False
+        assert c.post(base + "/power", json={"on": False}).status_code == 200  # ordinary plugs never ask
+        assert c.patch(base, json={"confirm_off": True}).json()["confirm_off"] is True
+        assert c.post(base + "/power", json={"on": True}).status_code == 200  # turning on never asks
+        off = {
+            "/power": {"on": False}, "/toggle": None, "/reboot": None,
+            "/countdown": {"seconds": 60, "on": False}, "/schedules": {"minute_of_day": 1, "on": False},
+        }  # fmt: skip
+        for path, body in off.items():
+            r = c.post(base + path, json=body)
+            assert r.status_code == 409 and r.json()["detail"]["code"] == "confirm_off", path
+        assert c.put(base + "/auto-off", json={"enable": True}).status_code == 409
+        assert plug.on and not plug.state["countdown"] and not plug.state["schedules"] and not plug.state["auto_off"]["enable"]
+        assert c.put(base + "/auto-off", json={"enable": False}).status_code == 200
+        assert c.post(base + "/countdown", json={"seconds": 60, "on": True}).status_code == 200
+        assert c.post(base + "/power?confirm=true", json={"on": False}).status_code == 200 and not plug.on
+        assert c.post(base + "/toggle").json() == {"on": True}  # off -> on needs no yes
+        assert c.patch(base, json={"name": "Server"}).json()["confirm_off"] is True
+    with TestClient(create_app(cfg)) as c:  # remembered
+        assert c.get(base).json()["confirm_off"] is True
+
+    from kasadeluxe import cli
+    monkeypatch.setattr(cli.config_mod, "load", lambda _=None: cfg)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    with pytest.raises(SystemExit, match="--yes"):
+        cli.main(["off"])
+    assert plug.on
+    cli.main(["--yes", "off"])
+    assert not plug.on
+
+
+def test_older_database_is_upgraded(tmp_path):
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.execute("CREATE TABLE devices (id TEXT PRIMARY KEY, mac TEXT NOT NULL DEFAULT '', host TEXT NOT NULL, "
+               "port INTEGER NOT NULL DEFAULT 80, account TEXT NOT NULL, name_override TEXT, added_ts REAL NOT NULL, removed_ts REAL)")
+    db.execute("INSERT INTO devices VALUES ('plug','','h',80,'default',NULL,1,NULL)")
+    db.commit()
+    db.close()
+    assert Store(tmp_path / "old.db").device("plug")["confirm_off"] == 0

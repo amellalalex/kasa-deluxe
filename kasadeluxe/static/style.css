@@ -178,3 +178,5 @@ header h1 { border-left: 1px solid var(--line); padding-left: 12px; }
 #swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 #swatches button { width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer; }
 #swatches button:hover, #swatches button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+button.btn.solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+@media (prefers-color-scheme: dark) { button.btn.solid { color: #1b0b0b; } }
