@@ -84,6 +84,12 @@ class TpapParams:
         return "default_userpw"
 
 
+def normalize_mac(v: Any) -> str:
+    """Upper-case hex without separators; "" if it isn't a MAC."""
+    mac = "".join(c for c in str(v or "").upper() if c in "0123456789ABCDEF")
+    return mac if len(mac) == 12 else ""
+
+
 def _as_int(v: Any) -> int | None:
     if isinstance(v, bool):
         return None
@@ -104,11 +110,13 @@ class TpapTransport:
         password: str = "",
         port: int = 80,
         timeout: float = 10.0,
+        expected_mac: str = "",
     ) -> None:
         self.host = host
         self.port = port
         self.username = username.strip()
         self.password = password
+        self.expected_mac = expected_mac
         self._client = httpx.AsyncClient(timeout=timeout, headers={"Connection": "close"})
         self._lock = asyncio.Lock()
         self._params: TpapParams | None = None
@@ -229,7 +237,11 @@ class TpapTransport:
     async def login(self) -> None:
         if self._auth_failure:
             raise TpapAuthError(f"Login disabled after previous rejection: {self._auth_failure}")
-        params = self._params or await self.discover()
+        # Always re-check the address: DHCP may have handed it to a different plug.
+        params = await self.discover() if self.expected_mac or not self._params else self._params
+        mac = normalize_mac(params.mac)
+        if self.expected_mac and mac and mac != self.expected_mac:
+            raise TpapError(f"A different plug ({mac}) now answers at {self.host}; update this plug's address")
         ptype = params.passcode_type
         if ptype == "default_userpw":
             if not params.mac:

@@ -15,6 +15,7 @@ import math
 import random
 import secrets
 import time
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from starlette.applications import Starlette
@@ -28,7 +29,11 @@ MAC = "B8-FB-B3-00-00-01"
 
 
 class FakePlug:
-    def __init__(self, username: str, password: str, *, extra_crypt: dict | None = None):
+    def __init__(self, username: str, password: str, *, extra_crypt: dict | None = None,
+                 mac: str = MAC, nickname: str = "Simulated Plug", since_days: int = 45):  # fmt: skip
+        self.mac = mac
+        self.first_day = date.today() - timedelta(days=since_days)
+        self.price = {"type": "constant", "constant_price": 150}
         self.username, self.password = username, password
         self.extra_crypt = extra_crypt
         self.salt = secrets.token_bytes(16)
@@ -41,7 +46,7 @@ class FakePlug:
         self.energy_wh = 0.0
         self._last = time.time()
         self.state: dict[str, Any] = {
-            "nickname": "Simulated Plug",
+            "nickname": nickname,
             "led": {"led_rule": "always", "led_status": True, "night_mode": {"night_mode_type": "sunrise_sunset", "start_time": 1199, "end_time": 377, "sunrise_offset": 0, "sunset_offset": 0}},
             "auto_off": {"delay_min": 120, "enable": False},
             "protection": {"enabled": False, "protection_power": 0},
@@ -72,10 +77,10 @@ class FakePlug:
         if self.failed >= 5:
             return {"error_code": -40404, "error_info": {"lockedMinute": 1, "remainAttempts": 0}}
         if sub == "discover":
-            return {"error_code": 0, "result": {"mac": MAC, "owner": self.owner_hash(),
+            return {"error_code": 0, "result": {"mac": self.mac.replace("-", ""), "owner": self.owner_hash(),
                     "tpap": {"dac": 1, "noc": 1, "pake": [2], "port": 0, "tls": 0}}}  # fmt: skip
         if sub == "pake_register":
-            encoded = crypto.encode_passcode(self.extra_crypt, self.username, self.password, MAC)
+            encoded = crypto.encode_passcode(self.extra_crypt, self.username, self.password, self.mac.replace("-", ""))
             dev = crypto.Spake2pDevice(encoded.encode(), suite_type=1, salt=self.salt, iterations=self.iterations)
             dev_random = secrets.token_bytes(32)
             self.pending = {"dev": dev, "user_random": base64.b64decode(params["user_random"]), "dev_random": dev_random}
@@ -112,7 +117,7 @@ class FakePlug:
     def device_info(self) -> dict:
         return {
             "device_id": "SIM0000000000000000000000000000000000000", "fw_ver": "1.4.1 Build 260721 Rel.065650",
-            "hw_ver": "1.0", "type": "SMART.KASAPLUG", "model": "KP125M", "mac": MAC, "ip": "127.0.0.1",
+            "hw_ver": "1.0", "type": "SMART.KASAPLUG", "model": "KP125M", "mac": self.mac, "ip": "127.0.0.1",
             "device_on": self.on, "on_time": int(time.time() - self.on_since) if self.on else 0,
             "nickname": base64.b64encode(self.state["nickname"].encode()).decode(),
             "ssid": base64.b64encode(b"HomeWiFi").decode(), "rssi": -48 + random.randint(-3, 3), "signal_level": 3,
@@ -120,6 +125,36 @@ class FakePlug:
             "auto_off_status": "off", "auto_off_remain_time": 0, "default_states": self.state["default_states"],
             "region": "America/Chicago", "time_diff": -360, "lang": "en_US", "avatar": "plug",
         }  # fmt: skip
+
+    # ---------------------------------------------------------------- energy counters
+    def hour_wh(self, t: datetime) -> int:
+        """Stable made-up usage: the same hour always gives the same value."""
+        if t.date() < self.first_day or t > datetime.now():
+            return 0
+        return random.Random(f"{self.mac}{t:%Y%m%d%H}").randint(20, 140)
+
+    def day_wh(self, d: date) -> int:
+        return sum(self.hour_wh(datetime(d.year, d.month, d.day, h)) for h in range(24))
+
+    def energy_data(self, p: dict) -> tuple[int, Any]:
+        """Like the real plug: pads future periods with 0, forgets old hours, rejects long hourly ranges."""
+        start, end = datetime.fromtimestamp(p["start_timestamp"]), datetime.fromtimestamp(p["end_timestamp"])
+        today = date.today()
+        if p["interval"] == 60:
+            days = (end.date() - start.date()).days + 1
+            if days > 8:
+                return -1008, {}
+            data = [self.hour_wh(t) if (today - t.date()).days <= 8 else 0
+                    for t in (start + timedelta(hours=h) for h in range(24 * days))]  # fmt: skip
+        elif p["interval"] == 1440:
+            data = [self.day_wh(start.date() + timedelta(days=i)) for i in range(92)]
+        else:
+            data = [0] * 12
+            d = max(self.first_day, date(start.year, 1, 1))
+            while d <= min(today, date(start.year, 12, 31)):
+                data[d.month - 1] += self.day_wh(d)
+                d += timedelta(days=1)
+        return 0, {**p, "local_time": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "data": data}
 
     def handle(self, method: str, params: dict | None) -> tuple[int, Any]:
         self._tick()
@@ -131,6 +166,8 @@ class FakePlug:
                 code, res = self.handle(r["method"], r.get("params"))
                 out.append({"method": r["method"], "error_code": code, "result": res})
             return 0, {"responses": out}
+        if method == "get_energy_data":
+            return self.energy_data(p)
         pw = self._power_w()
         table: dict[str, Any] = {
             "component_nego": lambda: {"component_list": [{"id": i, "ver_code": 1} for i in (
@@ -140,14 +177,11 @@ class FakePlug:
             "get_current_power": lambda: {"current_power": round(pw)},
             "get_emeter_data": lambda: {"power_mw": int(pw * 1000), "voltage_mv": 120000 + random.randint(-900, 900),
                                          "current_ma": int(pw / 120 * 1000), "energy_wh": int(self.energy_wh), "energy_mwh": int(self.energy_wh * 1000)},
-            "get_energy_usage": lambda: {"current_power": int(pw * 1000), "today_energy": int(self.energy_wh),
-                                          "month_energy": int(self.energy_wh) + 4200, "today_runtime": 300, "month_runtime": 9000,
+            "get_energy_usage": lambda: {"current_power": int(pw * 1000), "today_energy": self.day_wh(date.today()),
+                                          "month_energy": sum(self.day_wh(date.today().replace(day=n)) for n in range(1, date.today().day + 1)), "today_runtime": 300, "month_runtime": 9000,
                                           "local_time": time.strftime("%Y-%m-%d %H:%M:%S")},
             "get_device_usage": lambda: {"power_usage": {"today": int(self.energy_wh), "past7": 2100, "past30": 9000},
                                           "time_usage": {"today": 300, "past7": 2400, "past30": 9000}},
-            "get_energy_data": lambda: {"interval": p.get("interval"), "start_timestamp": p.get("start_timestamp"),
-                                         "end_timestamp": p.get("end_timestamp"),
-                                         "data": [random.randint(20, 140) for _ in range({60: 24, 1440: 30, 43200: 12}.get(p.get("interval"), 24))]},
             "get_led_info": lambda: s["led"],
             "get_auto_off_config": lambda: s["auto_off"],
             "get_protection_power": lambda: s["protection"],
@@ -158,7 +192,7 @@ class FakePlug:
             "get_latest_fw": lambda: {"fw_ver": "1.4.1 Build 260721 Rel.065650", "need_to_upgrade": False, "release_note": ""},
             "get_auto_update_info": lambda: {"enable": True, "random_range": 120, "time": 180},
             "get_matter_setup_info": lambda: {"setup_code": "34970112332", "setup_payload": "MT:Y.K9042C00KA0648G00"},
-            "get_electricity_price_config": lambda: {"type": "constant", "constant_price": 150},
+            "get_electricity_price_config": lambda: self.price,
         }  # fmt: skip
         if method in table:
             return 0, table[method]()
@@ -229,10 +263,13 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=9999)
     ap.add_argument("--username", default="me@example.com")
     ap.add_argument("--password", default="secret")
+    ap.add_argument("--mac", default=MAC, help="give each simulated plug its own")
+    ap.add_argument("--nickname", default="Simulated Plug")
     ap.add_argument("--sha1", action="store_true", help="ask clients for sha1 password_shadow encoding")
     a = ap.parse_args()
     ec = {"type": "password_shadow", "params": {"passwd_id": 2}} if a.sha1 else None
-    uvicorn.run(build_app(FakePlug(a.username, a.password, extra_crypt=ec)), host=a.host, port=a.port, log_level="warning")
+    plug = FakePlug(a.username, a.password, extra_crypt=ec, mac=a.mac, nickname=a.nickname)
+    uvicorn.run(build_app(plug), host=a.host, port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":

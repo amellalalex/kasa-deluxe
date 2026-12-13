@@ -153,8 +153,12 @@ class SmartPlug:
             power_w = float(cp["current_power"])
         elif "current_power" in eu:
             power_w = eu["current_power"] / 1000
+        ts = time.time()
+        # The plug's own date, so its "today" counter is filed under the right day around midnight.
+        local = str(eu.get("local_time") or "")[:10] or time.strftime("%Y-%m-%d", time.localtime(ts))
         return {
-            "ts": time.time(),
+            "ts": ts,
+            "day": local,
             "on": bool(info.get("device_on")) if isinstance(info, dict) else None,
             "power_w": power_w,
             "voltage_v": em["voltage_mv"] / 1000 if "voltage_mv" in em else None,
@@ -183,6 +187,12 @@ class SmartPlug:
         return await self.call("get_electricity_price_config")
 
     # ----------------------------------------------------------- settings
+    async def usage(self) -> dict[str, Any]:
+        res = await self.multi(
+            [("get_energy_usage", None), ("get_device_usage", None), ("get_electricity_price_config", None)]
+        )
+        return {k: (v if not isinstance(v, DeviceError) else {"error": v.code}) for k, v in res.items()}
+
     async def settings(self) -> dict[str, Any]:
         res = await self.multi(
             [

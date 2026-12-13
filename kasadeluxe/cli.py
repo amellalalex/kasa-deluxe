@@ -16,22 +16,25 @@ import sys
 
 from . import config as config_mod
 from .device import SmartPlug
+from .manager import known_devices
 from .transport import TpapError, TpapTransport
 
 
 def _pick_device(a) -> config_mod.DeviceConfig:
     cfg = config_mod.load(a.config)
+    devices = known_devices(cfg)
     if a.host:
-        base = cfg.devices[0] if cfg.devices else None
+        # Prefer the credentials of the plug known at that address, else the default account.
+        base = next((d for d in devices if d.host == a.host), None) or (cfg.accounts[0] if cfg.accounts else None)
         return config_mod.DeviceConfig(
             id="cli", host=a.host, port=a.port,
             username=a.username or (base.username if base else os.environ.get("KASA_USERNAME", "")),
             password=base.password if base else os.environ.get("KASA_PASSWORD", ""),
         )  # fmt: skip
-    for d in cfg.devices:
+    for d in devices:
         if a.device in (None, d.id):
             return d
-    raise SystemExit("No device: pass --host or configure config.toml (see config.example.toml)")
+    raise SystemExit("No such plug: pass --host, or add one in the app")
 
 
 async def _run(a) -> object:
@@ -71,7 +74,7 @@ def _default(o):
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="kasadeluxe", description="Local control for TPAP Kasa/Tapo plugs (KP125M)")
     ap.add_argument("-c", "--config", help="config.toml path")
-    ap.add_argument("--device", help="device id from config")
+    ap.add_argument("--device", help="plug id, as shown by GET /api/devices")
     ap.add_argument("--host", help="plug IP (overrides config)")
     ap.add_argument("--port", type=int, default=80)
     ap.add_argument("--username", help="TP-Link account email (password from config or KASA_PASSWORD)")
