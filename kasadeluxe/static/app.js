@@ -269,7 +269,7 @@ function updateCard(id) {
   const sw = c.querySelector(".switch"); sw.disabled = !online; sw.classList.toggle("on", !!s.on); sw.setAttribute("aria-pressed", !!s.on); sw.setAttribute("aria-label", `Power for ${d.name}`);
   c.querySelector(".watts span").textContent = fmtW(s.power_w);
   set("volt", s.voltage_v == null ? "–" : fmt(s.voltage_v) + " V"); set("amps", s.current_a == null ? "–" : fmt(s.current_a, 2) + " A");
-  for (const k of ["today", "month"]) set(k, o ? `${esc(cost(o[k]))} <small>${fmtWh(o[k].wh)}</small>` : "–");
+  for (const k of ["today", "month"]) set(k, o ? `${fmtWh(o[k].wh)} <small>${esc(cost(o[k]))}</small>` : "–");
   set("note", online || !d.last_ok ? "" : `Last reading ${tstr(d.last_ok, true)}`);
 }
 function liveTotals() {
@@ -290,7 +290,8 @@ async function loadOverview() {
   if (view === "plug") return showCosts();
   if (view !== "overview") return;
   setStat("oMonthCost", cost(o.month)); setStat("oMonthWh", fmtWh(o.month.wh));
-  setStat("oTodayCost", cost(o.today)); setStat("oTodayWh", fmtWh(o.today.wh)); setStat("oAvg", money(o.month.avg_day_cost));
+  setStat("oTodayCost", cost(o.today)); setStat("oTodayWh", fmtWh(o.today.wh));
+  setStat("oAvgWh", fmtWh(o.month.avg_day_wh)); setStat("oAvgCost", o.month.avg_day_cost == null ? "" : money(o.month.avg_day_cost));
   for (const id of devices.keys()) { updateCard(id); const c = cardOf(id); if (c) sparkline(c.querySelector(".spark"), o.devices[id]?.points || [], o); }
   lineChart($("oChart"), $("oTip"), o, oHours, false); liveTotals();
 }

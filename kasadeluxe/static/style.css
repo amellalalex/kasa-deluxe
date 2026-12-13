@@ -113,10 +113,10 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 .pw button:hover, .pw button:focus-visible { color: var(--fg); background: var(--line); outline: 0; }
 
 /* ---- logo ---- */
-.logo { --j: 1px; color: #1f2026; display: block; overflow: visible; }
+.logo { color: #1f2026; display: block; overflow: visible; }
 @media (prefers-color-scheme: dark) { .logo { color: var(--fg); } }
 .home { flex: none; border-radius: 8px; }
-.home .logo { --j: 3px; height: 46px; }
+.home .logo { height: 46px; }
 .home .words { transform: translate(1070px, 437px) scale(1.3) translate(-242px, -871px); }
 header h1:empty { display: none; }
 header h1 { border-left: 1px solid var(--line); padding-left: 12px; }
@@ -138,8 +138,6 @@ header h1 { border-left: 1px solid var(--line); padding-left: 12px; }
   .logo:hover .prongs, .home:focus-visible .prongs { animation: logo-prongs var(--run) linear infinite; }
   .logo:hover .sparks, .home:focus-visible .sparks { animation: logo-sparks var(--run) steps(1) infinite; }
   .logo:hover .bolt, .home:focus-visible .bolt { animation: logo-bolt var(--run) ease-in-out infinite; }
-  .logo:hover .mark, .logo:hover .current, .home:focus-visible .mark, .home:focus-visible .current { animation: logo-buzz var(--run) steps(1) infinite; }
-  .logo:hover .words path, .home:focus-visible .words path { animation: logo-buzz var(--run) steps(1) infinite -.05s; }
 }
 @media (prefers-reduced-motion: reduce) { .logo:hover .bolt { filter: drop-shadow(0 0 14px var(--spark)); } }
 @keyframes logo-run { 0% { stroke-dashoffset: 18; opacity: 1; } 68% { opacity: 1; } 74%, 100% { stroke-dashoffset: -100; opacity: 0; } }
@@ -147,7 +145,6 @@ header h1 { border-left: 1px solid var(--line); padding-left: 12px; }
 @keyframes logo-prongs { 0%, 62% { opacity: 0; } 70%, 88% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes logo-sparks { 0%, 70% { opacity: 0; } 71% { opacity: 1; transform: none; } 76% { opacity: .2; } 79% { opacity: 1; transform: translate(6px, -8px); } 84% { opacity: .3; } 87% { opacity: 1; transform: translate(-6px, -14px); } 94% { opacity: 0; } }
 @keyframes logo-bolt { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.08); filter: drop-shadow(0 0 16px var(--spark)); } 40% { transform: scale(1); } 76% { transform: scale(1.08); filter: drop-shadow(0 0 26px var(--spark-hi)); } }
-@keyframes logo-buzz { 0%, 100% { transform: none; } 20% { transform: translate(var(--j), 0); } 40% { transform: translate(0, var(--j)); } 60% { transform: translate(calc(-1 * var(--j)), 0); } 80% { transform: translate(0, calc(-1 * var(--j))); } }
 
 /* ---- chosen colour: every shade comes from --h (hue) and --c (strength, 0-1) at a fixed lightness, so contrast holds.
    Green/amber/red status colours keep their meaning and are left alone. ---- */
