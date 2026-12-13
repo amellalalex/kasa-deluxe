@@ -4,26 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kasa Deluxe</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22308 90 700 700%22%3E%3Cstyle%3Eg%7Bcolor:%231f2026%7D%40media(prefers-color-scheme:dark)%7Bg%7Bcolor:%23e6e8eb%7D%7D%3C/style%3E%3Cg fill=%22currentColor%22%3E%3Cpath d=%22M342 425 584 229 826 424%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%2247%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E %3Cpath d=%22M712.5 340V256a12.5 12.5 0 0 1 12.5-12.5h55a12.5 12.5 0 0 1 12.5 12.5V400ZM369 400V637a27 27 0 0 0 27 27H733a18.5 18.5 0 0 0 0-37H409V395ZM761 395V592a78 77 0 0 0 80 77h44c34 0 58-22 61-57H916c-2 17-11 27-27 27H848a46 47 0 0 1-46-47V395Z%22/%3E %3Cpath d=%22M874 532H988a9 9 0 0 1 9 9v26c0 31-21 50-52 50H917c-31 0-52-19-52-50V541a9 9 0 0 1 9-9Z%22/%3E %3Cpath d=%22M901.5 490v50M959 490v50%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%2224%22 stroke-linecap=%22round%22/%3E%3Cpath class=%22bolt%22 d=%22M613 352 589 457H673L562 592 589 492H508Z%22 fill=%22%23ffa500%22 stroke=%22%23ffa500%22 stroke-width=%2214%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E">
+<script>
+// Runs before the first paint so the page never flashes in the default colours.
+function applyTint(t) {
+  const r = document.documentElement;
+  r.toggleAttribute("data-tint", !!t);
+  if (t) { r.style.setProperty("--h", t.h); r.style.setProperty("--c", t.c); }
+}
+function savedTint() {
+  try { const t = JSON.parse(localStorage.getItem("kasaTint")); return t && isFinite(t.h) && isFinite(t.c) ? { h: +t.h, c: +t.c } : null; } catch { return null; }
+}
+applyTint(savedTint());
+</script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
+<header hidden>
+  <a class="home" href="#/" aria-label="Kasa Deluxe, home"><svg class="logo" id="headLogo" viewBox="300 190 1785 495" preserveAspectRatio="xMinYMid slice" aria-hidden="true"></svg></a>
   <a class="back" id="back" href="#/" hidden>← All plugs</a>
-  <h1 id="title">Kasa Deluxe</h1>
+  <h1 id="title"></h1>
   <span id="status" class="pill" hidden></span>
   <span class="spacer"></span>
   <span id="tools" class="row" style="margin:0" hidden>
     <button class="btn primary" id="addBtn">Add plug</button>
     <button class="btn" id="pricesBtn">Prices</button>
+    <button id="colorBtn" title="Change colors" aria-label="Change colors"></button>
     <button class="btn" id="logout" hidden>Log out</button>
   </span>
 </header>
 
-<form class="narrow card" id="vLogin" hidden>
-  <h2>Log in</h2>
-  <input type="password" id="pw" autocomplete="current-password" aria-label="Password" placeholder="Password" required>
-  <button class="btn primary">Log in</button>
+<form id="vLogin" hidden>
+  <svg class="logo" id="logo" viewBox="236 198 790 816" role="img" aria-label="Kasa Deluxe">
+      <g class="mark" fill="currentColor">
+        <path d="M342 425 584 229 826 424" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M712.5 340V256a12.5 12.5 0 0 1 12.5-12.5h55a12.5 12.5 0 0 1 12.5 12.5V400ZM369 400V637a27 27 0 0 0 27 27H733a18.5 18.5 0 0 0 0-37H409V395ZM761 395V592a78 77 0 0 0 80 77h44c34 0 58-22 61-57H916c-2 17-11 27-27 27H848a46 47 0 0 1-46-47V395Z"/>
+        <path d="M874 532H988a9 9 0 0 1 9 9v26c0 31-21 50-52 50H917c-31 0-52-19-52-50V541a9 9 0 0 1 9-9Z"/>
+        <path d="M901.5 490v50M959 490v50" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+        <path class="bolt" d="M613 352 589 457H673L562 592 589 492H508Z" fill="#ffa500" stroke="#ffa500" stroke-width="14" stroke-linejoin="round"/>
+      </g>
+      <g class="current" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path class="glow" pathLength="100" d="M734 645.5H389V388L584 229 781.5 388V592C781.5 632 808 654 845 654H887C915 654 931 640 931 612V575"/>
+        <path class="arc a" pathLength="100" d="M734 646 709 639 685 654 660 638 635 654 611 636 586 650 562 641 537 656 512 639 488 652 463 634 438 653 414 635 389 646 398 622 384 599 398 575 378 552 397 528 379 505 398 482 384 458 399 435 380 411 389 388 406 369 435 365 443 334 473 332 480 300 512 300 518 268 550 266 558 237 584 229 609 234 613 267 641 268 653 291 677 297 684 325 714 324 722 352 750 354 758 380 782 388 775 414 790 439 773 464 793 490 772 516 793 541 771 566 782 592 773 604 790 613 778 627 803 625 791 646 812 637 810 657 826 646 832 664 846 645 866 660 887 649 896 664 900 641 910 655 910 638 924 649 920 635 932 637 920 624 941 622 926 612 940 594 926 575"/>
+        <path class="arc b" pathLength="100" d="M734 646 709 640 685 657 660 640 635 655 611 641 586 652 562 634 537 651 512 636 488 653 463 638 438 654 414 640 389 646 394 622 383 599 393 575 383 552 396 528 378 505 396 482 384 458 395 435 377 411 389 388 403 365 433 362 442 333 471 330 480 301 511 299 520 270 552 270 559 238 584 229 605 240 613 267 643 266 652 291 681 292 686 323 716 322 721 353 750 354 759 379 782 388 776 414 792 439 777 464 791 490 772 516 793 541 771 566 782 592 777 604 790 613 780 626 800 627 796 641 814 635 811 655 827 642 833 659 845 648 866 658 887 647 895 660 901 645 911 657 910 638 926 652 919 635 933 637 924 625 940 622 919 611 937 594 921 575"/>
+        <path class="prongs" d="M931 575 901.5 545V482M931 575 959 545V482"/>
+        <path class="sparks" d="M901 470 888 446 904 436 884 400M959 470 974 448 957 434 980 398M930 468 938 444 922 428 934 392M880 480 860 462 864 444 838 428M981 480 1001 464 996 446 1020 432"/>
+      </g>
+      <g class="words" fill="currentColor">
+          <path fill-rule="evenodd" d="M638 829.4L687.8 829.3C690.2 833.7 692 838.2 695.8 841.6C703.6 848.4 738.5 852 744 841.7C745.5 838.8 744.4 838.9 745.6 835.2L741.8 830.8C726.7 817.6 644.2 832.6 644.7 781.6C645.3 725.8 759.8 727.2 787.9 760.3C794 767.5 795.7 775.5 797.3 784.6L747.7 784.5L741.4 775.2C732.6 767.1 708.3 766.2 698.3 772.5L689.8 781.6C695.2 785.5 699.7 789.1 706.1 790.9C733.3 798.4 801.2 792.9 800.2 835.8C799 889 680.9 886.3 651.6 860.2C642 851.6 639.7 841.6 638 829.4ZM960.5 874.2L943.2 844.6L877.1 844.7L859.9 874.5L810 874.2L882.7 741.2L936.7 741.2L1011.7 874.1L960.5 874.2ZM578.4 874.4L560.5 844.7L494.5 844.7L477.9 874.2L428 874.3L499.7 741.3L553.8 741.2L629.1 874.3L578.4 874.4ZM355.3 874.4L309.2 829.9L293 840.5L292.7 874.2L247.8 874.4L247.7 741.1L293.1 741.1L293.1 800.1L359.9 741.3L418.9 741.4L342.8 804.4L418.9 874.2L355.3 874.4ZM929.5 820.2L909.7 781.8L890.4 820.2L929.5 820.2ZM546.7 819.9L527.3 781.8L508.4 820.1L546.7 819.9Z"/>
+          <path d="M433 913H470C500 913 517 931 517 958.5S500 1004 470 1004H433ZM446 925V992H470C492 992 504 979 504 958.5S492 925 470 925ZM616 910h13v93h-13ZM694.5 938H707v65H694.5Z"/>
+          <path d="M655.5 938v37c0 16 7 24 20 24s25-9 25-25M247.5 963.5H381M880 963.5H1007" fill="none" stroke="currentColor" stroke-width="12"/>
+          <path d="M845.1 974.1L789.9 974.3C794.4 985.2 799.4 994.5 812.6 994.2C816.6 994.1 820.6 993.3 824 991L831 983.9L844.4 983.5C840.8 989.1 837.2 995.1 831.7 999.1C805.7 1018 773.2 992.8 779.9 962.8C786.7 932.8 827.9 926.8 841.1 955.3C843.8 961.1 844.2 967.8 845.1 974.1ZM599.8 973.9L540.1 974C545.1 985.4 550.8 994.5 564.6 994.3C569.1 994.2 574.2 993.3 577.9 990.6L586 983.5L598.7 983.7C594.6 989.5 590.9 995.4 584.9 999.4C561.3 1015.5 527.2 998.3 528.6 969.2C530.4 932.8 581.5 923.6 596.2 956.6C598.6 962 599 968.2 599.8 973.9ZM775.4 1003.4L761.5 1003.6L746.3 980.3L730.8 1003.6L717.3 1003.4L739.3 970.3L718.3 938.4L731.8 938.3L746.5 960.3L760.9 938.4L774.8 938.3L753.4 970.3L775.4 1003.4ZM833.7 964.2L825.3 951.9C822.5 949.4 819.2 947.9 815.4 947.3C802.4 945.2 796 954.3 789.8 964.1L833.7 964.2ZM587.1 964.1L578.8 952.1C570.9 945.2 556.9 945.3 549 952.1C545.4 955.3 543.2 960 540.8 964.1L587.1 964.1Z"/>
+      </g>
+  </svg>
+  <div class="pw"><input type="password" id="pw" autocomplete="current-password" aria-label="Password" placeholder="Password" required><button aria-label="Log in">→</button></div>
   <p class="err" id="loginErr" role="alert"></p>
 </form>
 
@@ -157,6 +191,16 @@
   <table><thead><tr><th>Plug</th><th class="num">Price today</th><th>Set by</th></tr></thead><tbody id="pList"></tbody></table>
   <p class="note">A plug's own price comes first, then this one, then the price in the Kasa app. Changes only affect the cost from the date you pick.</p>
   <div class="actions"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dColor">
+  <h2>Colors</h2>
+  <div id="swatches"></div>
+  <label class="k" for="hue">Hue</label><input type="range" id="hue" min="0" max="360" step="1">
+  <label class="k" for="strength">Strength</label><input type="range" id="strength" min="0" max="1.25" step="0.01">
+  <div class="row" style="margin:16px 0 0"><label for="exact">Match a color</label><input type="color" id="exact"></div>
+  <p class="note">Shades are adjusted so text stays readable. Saved in this browser.</p>
+  <div class="actions"><button class="btn" id="colorReset">Reset</button><button class="btn primary" data-close>Done</button></div>
 </dialog>
 
 <dialog id="dRemove">

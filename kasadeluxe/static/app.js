@@ -469,6 +469,38 @@ $("cForm").onsubmit = async (ev) => {
 };
 document.querySelectorAll("[data-close]").forEach((b) => b.onclick = () => b.closest("dialog").close());
 
+// ------------------------------------------------------------------ colours
+const DEFAULT_TINT = { h: 262, c: 1 }; // where the sliders start: close to the standard blue
+const PRESETS = [["Red", 25], ["Orange", 55], ["Gold", 90], ["Green", 145], ["Teal", 190], ["Blue", 255], ["Purple", 300], ["Pink", 350]];
+function setTint(t) {
+  applyTint(t);
+  try { t ? localStorage.setItem("kasaTint", JSON.stringify(t)) : localStorage.removeItem("kasaTint"); } catch {}
+  const s = t || DEFAULT_TINT;
+  $("hue").value = s.h; $("strength").value = s.c;
+  if (!isEditing("exact")) $("exact").value = accentHex();
+  $("strength").style.background = `linear-gradient(90deg, oklch(.65 0 ${s.h}), oklch(.65 .2 ${s.h}))`;
+}
+function accentHex() {
+  const g = document.createElement("canvas").getContext("2d");
+  g.fillStyle = getComputedStyle($("colorBtn")).backgroundColor; g.fillRect(0, 0, 1, 1);
+  return "#" + [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+/** Hue and strength of an sRGB "#rrggbb" colour, through the OKLab colour space. */
+function tintOf(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return { h: Math.round((Math.atan2(B, A) * 180 / Math.PI + 360) % 360), c: +Math.min(1.25, Math.hypot(A, B) / 0.2).toFixed(2) };
+}
+$("hue").style.background = `linear-gradient(90deg, ${Array.from({ length: 25 }, (_, i) => `oklch(.68 .18 ${i * 15})`).join(", ")})`;
+$("swatches").innerHTML = PRESETS.map(([n, h]) => `<button type="button" data-h="${h}" title="${n}" aria-label="${n}" style="background:oklch(.65 .19 ${h})"></button>`).join("");
+$("swatches").onclick = (ev) => { const h = ev.target.dataset.h; if (h) setTint({ h: +h, c: 1 }); };
+$("hue").oninput = $("strength").oninput = () => setTint({ h: +$("hue").value, c: +$("strength").value });
+$("exact").oninput = () => setTint(tintOf($("exact").value));
+$("colorReset").onclick = () => setTint(null);
+$("colorBtn").onclick = () => { setTint(savedTint()); $("dColor").showModal(); };
+window.addEventListener("storage", (ev) => { if (ev.key === "kasaTint") applyTint(savedTint()); }); // keep other tabs in step
+
 // ------------------------------------------------------------------ navigation
 const plugEnergy = new EnergyPanel($("plugEnergy"), false), allEnergy = new EnergyPanel($("allEnergy"), true);
 const panel = () => view === "plug" ? plugEnergy : view === "overview" ? allEnergy : null;
@@ -476,9 +508,9 @@ const panel = () => view === "plug" ? plugEnergy : view === "overview" ? allEner
 function show(name) {
   view = name;
   for (const v of ["Login", "Empty", "Overview", "Plug"]) $("v" + v).hidden = v.toLowerCase() !== name;
-  $("tools").hidden = name === "login"; $("logout").hidden = !loginRequired;
+  document.querySelector("header").hidden = name === "login"; $("tools").hidden = name === "login"; $("logout").hidden = !loginRequired;
   $("back").hidden = !(name === "plug" && devices.size > 1);
-  if (name !== "plug") { devId = null; $("status").hidden = true; $("title").textContent = document.title = "Kasa Deluxe"; }
+  if (name !== "plug") { devId = null; $("status").hidden = true; $("title").textContent = ""; document.title = "Kasa Deluxe"; }
 }
 function showLogin() {
   if (view === "login") return;
@@ -586,4 +618,5 @@ async function start() {
   if (view === "login") view = null;
   await loadDevices(); await loadPrices(); route(true); connectStream();
 }
-start().catch((e) => { $("status").hidden = false; $("status").textContent = "server lost"; toast(e.message, true); });
+$("headLogo").innerHTML = $("logo").innerHTML; // same artwork, laid out sideways by the stylesheet
+start().catch((e) => { document.querySelector("header").hidden = false; $("status").hidden = false; $("status").textContent = "server lost"; toast(e.message, true); });
