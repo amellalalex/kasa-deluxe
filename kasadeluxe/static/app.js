@@ -8,6 +8,7 @@ const store = {
 };
 
 const devices = new Map(); // id -> summary
+let plugSettings = null; // the open plug's settings and when they were read: { s, at }
 let view = null, devId = null, currency = "$", prices = null, overview = null, hist = null;
 let hours = +store.get("kasaHours") || 1, oHours = +store.get("kasaOverviewHours") || 1;
 let es = null, loginRequired = false;
@@ -64,7 +65,17 @@ const rateText = (r) => r == null ? "not set" : `${currency}${+r.toFixed(4)}`;
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const tstr = (ts, long) => new Date(ts * 1000).toLocaleString([], long ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const isEditing = (id) => document.activeElement === $(id);
+const isEditing = (id) => $(id).contains(document.activeElement);
+/** Hours and minutes dropdowns inside `root`, up to 24 h. get() and set() work in minutes. */
+function durationPicker(root, name, start) {
+  const options = (n) => Array.from({ length: n }, (_, i) => `<option>${i}</option>`).join("");
+  root.innerHTML = `<select aria-label="${name}, hours">${options(25)}</select> h <select aria-label="${name}, minutes">${options(60)}</select> min`;
+  const [h, m] = root.querySelectorAll("select");
+  const cap = h.onchange = () => { m.disabled = h.value === "24"; if (m.disabled) m.value = "0"; };
+  const set = (min) => { h.value = String(Math.floor((min || 0) / 60)); m.value = String((min || 0) % 60); cap(); };
+  set(start);
+  return { set, get: () => +h.value * 60 + +m.value };
+}
 const setStat = (id, v) => { $(id).textContent = v; };
 const eventRow = (e, named) => `<tr><td class="muted" style="white-space:nowrap">${tstr(e.ts, true)}</td>${named ? `<td>${esc(e.name)}</td>` : ""}<td>${esc(e.kind.replace("_", " "))}</td><td class="muted">${esc(e.detail)}</td></tr>`;
 const NO_EVENTS = `<tr><td class="muted">No activity yet</td></tr>`;
@@ -308,7 +319,41 @@ function showSample(s, online) {
   const sw = $("sw"); sw.disabled = !online || !s; sw.classList.toggle("on", !!s?.on); sw.setAttribute("aria-pressed", !!s?.on);
   s = s || {};
   setStat("power", fmtW(s.power_w)); setStat("volt", s.voltage_v == null ? "–" : fmt(s.voltage_v) + " V"); setStat("amps", s.current_a == null ? "–" : fmt(s.current_a, 3) + " A");
-  setStat("runtime", fmtMin(s.today_runtime_min)); setStat("rssi", s.rssi ? s.rssi + " dBm" : "–");
+  setStat("runtime", fmtMin(s.today_runtime_min)); setStat("monthRuntime", s.month_runtime_min == null ? "" : fmtMin(s.month_runtime_min) + " this month");
+  // Some firmware reports an RSSI of 0; the plug's own signal level still works then.
+  const level = s.signal_level == null ? "" : "Level " + s.signal_level;
+  setStat("rssi", s.rssi ? s.rssi + " dBm" : level || "–"); setStat("signal", s.rssi ? level : "");
+  showNext(online ? s : {});
+}
+/** Seconds until a schedule rule next runs, on the plug's own clock; null if it won't or can't be worked out. */
+function scheduleIn(r, region, now) {
+  if (r.s_type && r.s_type !== "normal") return null; // sunrise and sunset times aren't known here
+  let clock = new Date(now);
+  try { if (region) clock = new Date(clock.toLocaleString("en-US", { timeZone: region })); } catch {}
+  for (let i = 0; i <= 7; i++) {
+    const t = new Date(clock.getFullYear(), clock.getMonth(), clock.getDate() + i, 0, r.s_min || 0);
+    const due = r.mode === "once" ? t.getFullYear() === r.year && t.getMonth() + 1 === r.month && t.getDate() === r.day
+      : (r.week_day ?? 127) & (1 << t.getDay());
+    if (due && t > clock) return (t - clock) / 1000;
+  }
+  return null;
+}
+/** The soonest thing that will actually switch the plug: { left, why }. Ties go to the timer, then schedules, then auto-off. */
+function nextChange(sample, read, now) {
+  if (sample.on == null) return null;
+  const s = read?.s || {}, cd = s.get_countdown_rules || {}, sc = s.get_schedule_rules || {}, found = [];
+  const add = (on, left, why) => { if (on !== sample.on && left != null && left > 0) found.push({ left, why }); };
+  for (const r of cd.rule_list || []) if (r.enable) add(!!r.desired_states?.on, (r.remain ?? r.delay) - (now - read.at) / 1000, "Timer");
+  if (sc.enable !== false) for (const r of sc.rule_list || []) if (r.enable) add(!!r.desired_states?.on, scheduleIn(r, s.get_device_time?.region, now), `Schedule, ${hhmm(r.s_min || 0)}`);
+  add(false, sample.auto_off_remain_s, "Auto-off");
+  return found.sort((a, b) => a.left - b.left)[0] || null;
+}
+function showNext(sample) {
+  const next = nextChange(sample, plugSettings, Date.now());
+  $("nextStat").hidden = !next; if (!next) return;
+  const min = Math.ceil(next.left / 60);
+  setStat("nextWhat", sample.on ? "Turns off in" : "Turns on in"); setStat("nextWhy", next.why);
+  setStat("nextLeft", min >= 1440 ? `${Math.floor(min / 1440)}d ${Math.floor(min % 1440 / 60)}h` : fmtMin(min));
 }
 function showCosts() {
   const o = overview?.devices[devId];
@@ -321,7 +366,7 @@ function showSummary(d) {
   const i = d.info || {}, tp = d.tpap || {};
   const rows = [["Model", i.model ? `${i.model} (${i.type || "?"})` : null], ["Firmware", i.fw_ver], ["Hardware", i.hw_ver], ["IP / host", d.host + (d.port === 80 ? "" : ":" + d.port)], ["Account", d.account],
     ["MAC", i.mac || tp.mac], ["Wi-Fi", i.ssid ? i.ssid + (i.rssi ? ` (${i.rssi} dBm)` : "") : null], ["On for", i.device_on ? fmtMin(Math.round((i.on_time || 0) / 60)) : "off"],
-    ["Overcurrent", i.overcurrent_status], ["Overload", i.power_protection_status], ["Region", i.region],
+    ["Overcurrent", i.overcurrent_status], ["Overload", i.power_protection_status], ["Charging", i.charging_status], ["Region", i.region],
     ["TPAP", tp.pake ? `pake ${JSON.stringify(tp.pake)}, tls ${tp.tls}` : null], ["Last poll", d.last_ok ? tstr(d.last_ok, true) : "never"]];
   $("devinfo").innerHTML = rows.filter((r) => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
   if (!isEditing("nick")) $("nick").value = d.tplink_name || "";
@@ -358,9 +403,11 @@ function showUsage(u) {
   $("usage").innerHTML = rows.map(([k, e, t]) => `<dt>${k}</dt><dd>${fmtWh(e)} · on ${fmtMin(t)}</dd>`).join("");
 }
 function showSettings(s) {
+  plugSettings = { s, at: s.saved_at ? s.saved_at * 1000 : Date.now() };
+  const d = devices.get(devId); showNext(d?.status === "online" && d.sample || {});
   $("savedNote").textContent = s.saved_at ? `Plug not reachable. Showing settings saved ${tstr(s.saved_at, true)}.` : "";
   const led = s.get_led_info || {}; document.querySelectorAll("#led button").forEach((b) => b.classList.toggle("active", b.dataset.v === led.led_rule));
-  const ao = s.get_auto_off_config || {}; if (!isEditing("aoMin") && !isEditing("aoOn")) { $("aoOn").checked = !!ao.enable; $("aoMin").value = ao.delay_min ?? ""; }
+  const ao = s.get_auto_off_config || {}; if (!isEditing("aoMin") && !isEditing("aoOn")) { $("aoOn").checked = !!ao.enable; aoTime.set(ao.delay_min); }
   const pp = s.get_protection_power || {}, mx = (s.get_max_power || {}).max_power;
   if (!isEditing("ppW") && !isEditing("ppOn")) { $("ppOn").checked = !!pp.enabled; $("ppW").value = pp.protection_power || ""; }
   $("ppMax").textContent = mx ? `(max ${mx})` : ""; if (mx) $("ppW").max = mx;
@@ -383,10 +430,20 @@ $("confirmOff").onchange = () => { const on = $("confirmOff").checked; act(() =>
 const setLocalName = (name) => { $("local").blur(); act(() => api(dev(""), { method: "PATCH", body: { name } }), "Name saved"); };
 $("localSave").onclick = () => setLocalName($("local").value.trim() || null);
 $("localClear").onclick = () => setLocalName(null);
-$("aoSave").onclick = () => act(() => api(dev("/auto-off"), { method: "PUT", body: { enable: $("aoOn").checked, delay_min: +$("aoMin").value || null } }), "Auto-off saved");
+const aoTime = durationPicker($("aoMin"), "Auto-off after", 0), cdTime = durationPicker($("cdMin"), "Timer", 30);
+const NO_TIME = "Choose a time of at least 1 minute";
+$("aoSave").onclick = () => {
+  const enable = $("aoOn").checked, min = aoTime.get();
+  if (enable && !min) return toast(NO_TIME, true);
+  act(() => api(dev("/auto-off"), { method: "PUT", body: { enable, delay_min: min || null } }), "Auto-off saved");
+};
 $("ppSave").onclick = () => act(() => api(dev("/protection"), { method: "PUT", body: { enabled: $("ppOn").checked, threshold_w: +$("ppW").value || null } }), "Overload protection saved");
 $("defSave").onclick = () => { const v = $("defState").value; $("defState").blur(); act(() => api(dev("/default-state"), { method: "PUT", body: v === "last_states" ? { type: v } : { type: "custom", on: v === "on" } }), "Saved"); };
-$("cdSet").onclick = () => act(() => api(dev("/countdown"), { method: "POST", body: { seconds: Math.round(+$("cdMin").value * 60), on: $("cdAct").value === "1" } }), "Timer started");
+$("cdSet").onclick = () => {
+  const min = cdTime.get(), on = $("cdAct").value === "1";
+  if (!min) return toast(NO_TIME, true);
+  act(() => api(dev("/countdown"), { method: "POST", body: { seconds: min * 60, on } }), "Timer started");
+};
 $("cdCancel").onclick = () => act(() => api(dev("/countdown"), { method: "DELETE" }), "Timer cancelled");
 $("scDays").innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" checked><span>${d}</span></label>`).join("");
 $("scAdd").onclick = () => {
@@ -558,7 +615,8 @@ function openPlug() {
   hist = null; priceStart.reset(); document.activeElement?.blur?.();
   for (const el of ["devextra", "usage", "events", "scList", "chart"]) $(el).innerHTML = "";
   for (const el of ["tip", "cdState", "ppMax", "savedNote", "priceNote"]) $(el).textContent = "";
-  for (const el of ["aoMin", "ppW", "price"]) $(el).value = "";
+  plugSettings = null; aoTime.set(0);
+  for (const el of ["ppW", "price"]) $(el).value = "";
   $("aoOn").checked = $("ppOn").checked = false; document.querySelectorAll("#led button").forEach((b) => b.classList.remove("active"));
   plugEnergy.reset(); window.scrollTo(0, 0);
   showSummary(devices.get(devId)); showCosts(); showPlugPrice();

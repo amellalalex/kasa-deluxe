@@ -167,7 +167,11 @@ class SmartPlug:
             "today_wh": eu.get("today_energy"),
             "month_wh": eu.get("month_energy"),
             "today_runtime_min": eu.get("today_runtime"),
+            "month_runtime_min": eu.get("month_runtime"),
             "rssi": info.get("rssi") if isinstance(info, dict) else None,
+            "signal_level": info.get("signal_level") if isinstance(info, dict) else None,
+            "auto_off_remain_s": info.get("auto_off_remain_time")
+            if isinstance(info, dict) and info.get("device_on") and info.get("auto_off_status") == "on" else None,
         }
 
     async def energy_usage(self) -> dict:

@@ -46,6 +46,7 @@ button.btn:hover { border-color: var(--accent); } button.btn.primary { backgroun
 button.btn.danger { color: var(--bad); }
 input, select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; }
 input[type=number] { width: 90px; }
+.dur { white-space: nowrap; }
 svg.chart { width: 100%; height: 240px; display: block; }
 svg.chart text { fill: var(--muted); font-size: 11px; }
 svg.chart .grid { stroke: var(--line); }

@@ -101,12 +101,13 @@ applyTint(savedTint());
       <button id="sw" class="switch" aria-label="Power" disabled></button>
       <div class="big"><span id="power">–</span><small>W</small></div>
       <div class="stats">
+        <div class="stat" id="nextStat" hidden><div class="k" id="nextWhat"></div><div class="v" id="nextLeft">–</div><div class="s" id="nextWhy"></div></div>
         <div class="stat"><div class="k">Voltage</div><div class="v" id="volt">–</div></div>
         <div class="stat"><div class="k">Current</div><div class="v" id="amps">–</div></div>
         <div class="stat"><div class="k">Today</div><div class="v" id="today">–</div><div class="s" id="todayCost"></div></div>
         <div class="stat"><div class="k">This month</div><div class="v" id="month">–</div><div class="s" id="monthCost"></div></div>
-        <div class="stat"><div class="k">On today</div><div class="v" id="runtime">–</div></div>
-        <div class="stat"><div class="k">Wi-Fi</div><div class="v" id="rssi">–</div></div>
+        <div class="stat"><div class="k">On today</div><div class="v" id="runtime">–</div><div class="s" id="monthRuntime"></div></div>
+        <div class="stat"><div class="k">Wi-Fi</div><div class="v" id="rssi">–</div><div class="s" id="signal"></div></div>
       </div>
     </div>
   </section>
@@ -136,7 +137,7 @@ applyTint(savedTint());
     <div class="row"><label for="confirmOff">Ask before turning off</label><input type="checkbox" id="confirmOff">
     <div class="row"><label>LED</label>
       <div class="seg" id="led"><button data-v="always">On</button><button data-v="night_mode">Night mode</button><button data-v="never">Off</button></div></div>
-    <div class="row"><label>Auto-off</label><input type="checkbox" id="aoOn"> after <input type="number" id="aoMin" min="1" max="1440"> min <button class="btn" id="aoSave">Save</button></div>
+    <div class="row"><label>Auto-off</label><input type="checkbox" id="aoOn"> after <span class="dur" id="aoMin"></span> <button class="btn" id="aoSave">Save</button></div>
     <div class="row"><label>Overload cutoff</label><input type="checkbox" id="ppOn"> above <input type="number" id="ppW" min="1"> W <span class="muted" id="ppMax"></span><button class="btn" id="ppSave">Save</button></div>
     <div class="row"><label>After power loss</label>
       <select id="defState"><option value="last_states">Restore last state</option><option value="on">Always on</option><option value="off">Always off</option></select>
@@ -147,7 +148,7 @@ applyTint(savedTint());
   <section class="card span-6">
     <h2>Timer</h2>
     <div class="row">Turn <select id="cdAct"><option value="0">off</option><option value="1">on</option></select> in
-      <input type="number" id="cdMin" min="1" max="1440" value="30"> min <button class="btn primary" id="cdSet">Start</button>
+      <span class="dur" id="cdMin"></span> <button class="btn primary" id="cdSet">Start</button>
       <button class="btn" id="cdCancel">Cancel</button></div>
     <div class="muted" id="cdState"></div>
     <h2 style="margin-top:18px">Schedules</h2>

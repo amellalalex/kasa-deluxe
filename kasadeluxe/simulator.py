@@ -114,7 +114,15 @@ class FakePlug:
         return {"error_code": -1002}
 
     # ---------------------------------------------------------------- methods
+    def auto_off_left(self) -> int:
+        """Seconds until auto-off, counted from switch-on; 0 when it isn't running."""
+        cfg = self.state["auto_off"]
+        if not (self.on and cfg["enable"]):
+            return 0
+        return max(0, int(self.on_since + cfg["delay_min"] * 60 - time.time()))
+
     def device_info(self) -> dict:
+        left = self.auto_off_left()
         return {
             "device_id": "SIM0000000000000000000000000000000000000", "fw_ver": "1.4.1 Build 260721 Rel.065650",
             "hw_ver": "1.0", "type": "SMART.KASAPLUG", "model": "KP125M", "mac": self.mac, "ip": "127.0.0.1",
@@ -122,7 +130,7 @@ class FakePlug:
             "nickname": base64.b64encode(self.state["nickname"].encode()).decode(),
             "ssid": base64.b64encode(b"HomeWiFi").decode(), "rssi": -48 + random.randint(-3, 3), "signal_level": 3,
             "overcurrent_status": "normal", "power_protection_status": "normal", "charging_status": "normal",
-            "auto_off_status": "off", "auto_off_remain_time": 0, "default_states": self.state["default_states"],
+            "auto_off_status": "on" if left else "off", "auto_off_remain_time": left, "default_states": self.state["default_states"],
             "region": "America/Chicago", "time_diff": -360, "lang": "en_US", "avatar": "plug",
         }  # fmt: skip
 
