@@ -32,7 +32,8 @@ on/off and basic readings.
 | **Control** | On, off and toggle. Countdown timer ("turn off in 45 min"). Weekly schedules. Reboot. |
 | **Live readings** | Watts, volts, amps, Wi-Fi signal, today's and this month's energy, runtime today. Pushed to the browser as they arrive. |
 | **History** | Every reading stored locally (SQLite). Charts from 15 minutes to 30 days with averages, peaks and energy used. CSV export. |
-| **Plug's own counters** | Hourly energy for today, daily for the month, monthly for the year, plus 7- and 30-day totals and a cost estimate. |
+| **Several plugs** | An overview with combined power, cost and activity. Add, rename and remove plugs in the app, across several TP-Link accounts. |
+| **Energy and cost** | Use and cost per plug and in total for any date range. The plug's hourly, daily and monthly counters are saved for good. |
 | **Settings** | Name, status LED (on, night mode, off), auto-off after N minutes, overload cutoff above N watts, state after a power cut. |
 | **Integration** | REST API with interactive docs, server-sent events, Prometheus `/metrics`, a CLI, and a raw passthrough for any command the plug understands. |
 | **Matter** | Shows the plug's Matter pairing code, so it can also join Home Assistant, Apple Home or Google Home alongside this server. |
@@ -55,11 +56,13 @@ Everything runs as one small Python process (FastAPI + uvicorn):
 - **Poller** reads the plug every 5 seconds (configurable), writes the reading to
   SQLite, pushes it to every open dashboard and logs on/off changes. If the plug goes
   offline, it backs off gradually up to 60 seconds and recovers on its own.
-- **Store** is a single SQLite file holding readings and an activity log. Old data is
-  pruned after 90 days by default, and a 5-second poll uses about 1.5 MB per day.
+- **Energy sync** copies the plug's own counters into the database every 10 minutes, and
+  fills in what was missed while the server was off.
+- **Store** is a single SQLite file. Individual readings are pruned after 90 days by
+  default; energy totals, prices and activity are kept, and a 5-second poll uses about 1.5 MB per day.
 - **API layer** serves the REST endpoints, the live stream, metrics and the
-  dashboard. An optional API token protects it if you expose it beyond your own
-  machine.
+  dashboard. A password protects it, and the server won't listen beyond your own
+  machine without one.
 
 ## 4. How the secure login works (TPAP)
 
@@ -104,20 +107,20 @@ careful:
 ```bash
 python -m venv .venv
 .venv/Scripts/pip install -e .          # Windows (use .venv/bin/pip on Linux/macOS)
-cp config.example.toml config.toml      # then edit: plug IP + TP-Link account
+cp config.example.toml config.toml      # then edit: web password + TP-Link account
 kasadeluxe serve                        # open http://127.0.0.1:8125
 ```
 
 ```toml
-[account]
+[server]
+password = "..."        # for the web page
+
+[[account]]
 username = "you@example.com"
 password = "..."
-
-[[device]]
-id = "plug"
-host = "192.168.1.50"   # the plug's IP; give it a DHCP reservation
-name = "Desk Lamp"
 ```
+
+Then add your plugs in the app, by scanning the network or entering an IP address.
 
 The machine running the server needs to reach the plug on port 80, so in practice it
 should be on the same home network.
@@ -125,7 +128,7 @@ should be on the same home network.
 ### Command line
 
 ```text
-$ kasadeluxe discover --host 192.168.1.50      # no password needed
+$ kasadeluxe --host 192.168.1.50 discover      # no password needed
 { "pake": [2], "tls": 0, "dac": true, "mac": "<plug-mac>",
   "owner": "<md5 of owner email>", "passcode_type": "userpw" }
 
@@ -166,9 +169,10 @@ curl "$API/history?hours=1&points=60"
 | `GET /api/devices/{id}` | Status, latest reading, device info |
 | `POST /power`, `/toggle` | Switch the relay |
 | `GET /history`, `/history.csv` | Locally recorded readings |
-| `GET /energy-history?period=day\|month\|year` | The plug's on-board counters |
+| `GET /energy-history?period=day\|month\|year` | Saved copy of the plug's counters |
 | `GET /settings`; `PUT /led`, `/auto-off`, `/protection`, `/name`, `/default-state` | Settings |
 | `POST/DELETE /countdown`; `GET/POST/PATCH/DELETE /schedules` | Timers and schedules |
+| `GET /api/overview`, `/api/energy`, `/api/events`, `/api/prices` | All plugs together; energy and cost by date |
 | `POST /raw` | Any plug command, e.g. `{"method": "get_wireless_scan_info"}` |
 | `GET /api/stream` | Live server-sent events |
 | `GET /metrics` | Prometheus |
@@ -189,17 +193,15 @@ read the REST API.
 
 ## 6. Testing and status
 
-- **12 automated tests** cover the key-exchange maths on every supported curve,
+- **33 automated tests** cover the key-exchange maths on every supported curve,
   password-hashing vectors checked against OpenSSL, the full encrypted session,
-  automatic re-login, the whole REST API, token auth, and the rule that a wrong
+  automatic re-login, the REST API, login, costs, managing plugs, and the rule that a wrong
   password is never retried.
 - A **built-in plug simulator** (`python -m kasadeluxe.simulator`) speaks TPAP like a
   KP125M. It's how the screenshots in this document were made, and you can try
   everything without hardware.
-- **Not yet verified against a physical KP125M.** The protocol follows the
-  community's reverse-engineering of real devices, but the simulator shares the same
-  crypto code, so the first run against a real plug is the true test. If login fails,
-  the `discover` output is the first thing to look at.
+- **Works with a real KP125M** on firmware 1.4.1: login, readings, settings and energy
+  history.
 
 ## 7. Credits and license
 

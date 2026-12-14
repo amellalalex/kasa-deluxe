@@ -16,26 +16,41 @@ import sys
 
 from . import config as config_mod
 from .device import SmartPlug
+from .manager import known_devices
 from .transport import TpapError, TpapTransport
 
 
 def _pick_device(a) -> config_mod.DeviceConfig:
     cfg = config_mod.load(a.config)
+    devices = known_devices(cfg)
     if a.host:
-        base = cfg.devices[0] if cfg.devices else None
+        # Prefer the credentials of the plug known at that address, else the default account.
+        base = next((d for d in devices if d.host == a.host), None) or (cfg.accounts[0] if cfg.accounts else None)
         return config_mod.DeviceConfig(
             id="cli", host=a.host, port=a.port,
             username=a.username or (base.username if base else os.environ.get("KASA_USERNAME", "")),
             password=base.password if base else os.environ.get("KASA_PASSWORD", ""),
+            confirm_off=getattr(base, "confirm_off", False),
         )  # fmt: skip
-    for d in cfg.devices:
+    for d in devices:
         if a.device in (None, d.id):
             return d
-    raise SystemExit("No device: pass --host or configure config.toml (see config.example.toml)")
+    raise SystemExit("No such plug: pass --host, or add one in the app")
+
+
+def _confirm_off(a, dc) -> None:
+    """Plugs marked "ask before turning off" in the app need a yes here too."""
+    if a.cmd not in ("off", "toggle") or not dc.confirm_off or a.yes:
+        return
+    if not sys.stdin.isatty():
+        raise SystemExit(f"{dc.id} is set to ask before turning off; add --yes to confirm")
+    if input(f"Cut the power to {dc.id}? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise SystemExit("cancelled")
 
 
 async def _run(a) -> object:
     dc = _pick_device(a)
+    _confirm_off(a, dc)
     t = TpapTransport(dc.host, port=dc.port, username=dc.username, password=dc.password)
     plug = SmartPlug(t)
     try:
@@ -71,10 +86,11 @@ def _default(o):
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="kasadeluxe", description="Local control for TPAP Kasa/Tapo plugs (KP125M)")
     ap.add_argument("-c", "--config", help="config.toml path")
-    ap.add_argument("--device", help="device id from config")
+    ap.add_argument("--device", help="plug id, as shown by GET /api/devices")
     ap.add_argument("--host", help="plug IP (overrides config)")
     ap.add_argument("--port", type=int, default=80)
     ap.add_argument("--username", help="TP-Link account email (password from config or KASA_PASSWORD)")
+    ap.add_argument("-y", "--yes", action="store_true", help="turn off without asking, for plugs set to ask first")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in [("info", "device info"), ("on", "turn on"), ("off", "turn off"), ("toggle", "toggle relay"),
                       ("power", "live power/voltage/current/energy"), ("settings", "LED, auto-off, protection, ..."),

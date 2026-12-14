@@ -31,7 +31,11 @@ def test_api_end_to_end(sim, tmp_path):
         assert d["model"] == "KP125M" and d["sample"]["voltage_v"] > 100
         assert c.post("/api/devices/plug/power", json={"on": False}).json() == {"on": False}
         assert plug.on is False
+        assert c.put("/api/devices/plug/auto-off", json={"enable": True, "delay_min": 30}).status_code == 200
+        _wait(c, lambda d: d["sample"]["on"] is False and d["sample"]["auto_off_remain_s"] is None)
         assert c.post("/api/devices/plug/toggle").json() == {"on": True}
+        s = _wait(c, lambda d: d["sample"]["auto_off_remain_s"])["sample"]
+        assert 1700 < s["auto_off_remain_s"] <= 1800 and s["signal_level"] == 3 and s["month_runtime_min"] == 9000
         assert c.put("/api/devices/plug/led", json={"rule": "never"}).status_code == 200
         assert c.put("/api/devices/plug/protection", json={"enabled": True, "threshold_w": 1500}).status_code == 200
         assert c.put("/api/devices/plug/protection", json={"enabled": True, "threshold_w": 99999}).status_code == 400

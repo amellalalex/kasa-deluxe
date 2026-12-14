@@ -4,79 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kasa Deluxe</title>
-<style>
-:root {
-  --bg: #f5f6f8; --card: #fff; --fg: #1b1f24; --muted: #66707c; --line: #e2e5ea;
-  --accent: #2563eb; --accent-soft: #dbe6fd; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
-  --chart: #2563eb; --chart-fill: rgba(37,99,235,.12); --chart-peak: rgba(37,99,235,.35);
-  color-scheme: light;
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22308 90 700 700%22%3E%3Cstyle%3Eg%7Bcolor:%231f2026%7D%40media(prefers-color-scheme:dark)%7Bg%7Bcolor:%23e6e8eb%7D%7D%3C/style%3E%3Cg fill=%22currentColor%22%3E%3Cpath d=%22M342 425 584 229 826 424%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%2247%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E %3Cpath d=%22M712.5 340V256a12.5 12.5 0 0 1 12.5-12.5h55a12.5 12.5 0 0 1 12.5 12.5V400ZM369 400V637a27 27 0 0 0 27 27H733a18.5 18.5 0 0 0 0-37H409V395ZM761 395V592a78 77 0 0 0 80 77h44c34 0 58-22 61-57H916c-2 17-11 27-27 27H848a46 47 0 0 1-46-47V395Z%22/%3E %3Cpath d=%22M874 532H988a9 9 0 0 1 9 9v26c0 31-21 50-52 50H917c-31 0-52-19-52-50V541a9 9 0 0 1 9-9Z%22/%3E %3Cpath d=%22M901.5 490v50M959 490v50%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%2224%22 stroke-linecap=%22round%22/%3E%3Cpath class=%22bolt%22 d=%22M613 352 589 457H673L562 592 589 492H508Z%22 fill=%22%23ffa500%22 stroke=%22%23ffa500%22 stroke-width=%2214%22 stroke-linejoin=%22round%22/%3E%3C/g%3E%3C/svg%3E">
+<script>
+// Runs before the first paint so the page never flashes in the default colours.
+function applyTint(t) {
+  const r = document.documentElement;
+  r.toggleAttribute("data-tint", !!t);
+  if (t) { r.style.setProperty("--h", t.h); r.style.setProperty("--c", t.c); }
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1115; --card: #181b21; --fg: #e6e8eb; --muted: #9aa3ad; --line: #2a2f37;
-    --accent: #6c9cff; --accent-soft: #1f2b45; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
-    --chart: #6c9cff; --chart-fill: rgba(108,156,255,.15); --chart-peak: rgba(108,156,255,.4);
-    color-scheme: dark;
-  }
+function savedTint() {
+  try { const t = JSON.parse(localStorage.getItem("kasaTint")); return t && isFinite(t.h) && isFinite(t.c) ? { h: +t.h, c: +t.c } : null; } catch { return null; }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
-header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-header select { margin-left: auto; }
-main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
-.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
-.span-12 { grid-column: span 12; } .span-8 { grid-column: span 8; } .span-6 { grid-column: span 6; } .span-4 { grid-column: span 4; }
-@media (max-width: 860px) { .span-8, .span-6, .span-4 { grid-column: span 12; } }
-.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); }
-.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.pill.online::before { background: var(--ok); } .pill.offline::before { background: var(--warn); }
-.pill.auth_failed::before, .pill.locked::before { background: var(--bad); }
-.hero { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-.big { font-size: 44px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.big small { font-size: 18px; color: var(--muted); font-weight: 500; margin-left: 4px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; flex: 1; min-width: 260px; }
-.stat .k { font-size: 12px; color: var(--muted); } .stat .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.switch { width: 74px; height: 40px; border-radius: 20px; border: none; background: var(--line); position: relative; cursor: pointer; transition: background .15s; flex: none; }
-.switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
-.switch.on { background: var(--ok); } .switch.on::after { left: 38px; }
-.switch:disabled { opacity: .5; cursor: default; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg button { border: none; background: transparent; color: var(--fg); padding: 5px 10px; cursor: pointer; font: inherit; font-size: 12px; }
-.seg button.active { background: var(--accent); color: #fff; }
-.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.row label { min-width: 120px; color: var(--muted); }
-.spacer { flex: 1; }
-button.btn { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 7px; padding: 5px 12px; cursor: pointer; font: inherit; }
-button.btn:hover { border-color: var(--accent); } button.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-button.btn.danger { color: var(--bad); }
-input, select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; }
-input[type=number] { width: 90px; }
-svg.chart { width: 100%; height: 240px; display: block; }
-svg.chart text { fill: var(--muted); font-size: 11px; }
-svg.chart .grid { stroke: var(--line); }
-.tip { font-size: 12px; color: var(--muted); min-height: 18px; font-variant-numeric: tabular-nums; }
-table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
-th { color: var(--muted); font-weight: 500; }
-.muted { color: var(--muted); } .err { color: var(--bad); }
-.events { max-height: 260px; overflow: auto; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; } dt { color: var(--muted); } dd { margin: 0; word-break: break-all; }
-#banner { display: none; grid-column: span 12; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
-#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
-#toast.show { opacity: .95; }
-.days { display: inline-flex; gap: 2px; } .days label { min-width: 0; }
-.days input { display: none; } .days span { display: inline-block; width: 26px; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 2px 0; cursor: pointer; font-size: 12px; color: var(--fg); }
-.days input:checked + span { background: var(--accent); color: #fff; border-color: var(--accent); }
-</style>
+applyTint(savedTint());
+</script>
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <h1 id="title">Kasa Deluxe</h1>
-  <span id="status" class="pill">connecting</span>
-  <select id="devsel" hidden></select>
+<header hidden>
+  <a class="home" href="#/" aria-label="Kasa Deluxe, home"><svg class="logo" id="headLogo" viewBox="300 190 1785 495" preserveAspectRatio="xMinYMid slice" aria-hidden="true"></svg></a>
+  <a class="back" id="back" href="#/" hidden>← All plugs</a>
+  <h1 id="title"></h1>
+  <span id="status" class="pill" hidden></span>
+  <span class="spacer"></span>
+  <span id="tools" class="row" style="margin:0" hidden>
+    <button class="btn primary" id="addBtn">Add plug</button>
+    <button class="btn" id="pricesBtn">Prices</button>
+    <button id="colorBtn" title="Change colors" aria-label="Change colors"></button>
+    <button class="btn" id="logout" hidden>Log out</button>
+  </span>
 </header>
-<main>
+
+<form id="vLogin" hidden>
+  <svg class="logo" id="logo" viewBox="236 198 790 816" role="img" aria-label="Kasa Deluxe">
+      <g class="mark" fill="currentColor">
+        <path d="M342 425 584 229 826 424" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M712.5 340V256a12.5 12.5 0 0 1 12.5-12.5h55a12.5 12.5 0 0 1 12.5 12.5V400ZM369 400V637a27 27 0 0 0 27 27H733a18.5 18.5 0 0 0 0-37H409V395ZM761 395V592a78 77 0 0 0 80 77h44c34 0 58-22 61-57H916c-2 17-11 27-27 27H848a46 47 0 0 1-46-47V395Z"/>
+        <path d="M874 532H988a9 9 0 0 1 9 9v26c0 31-21 50-52 50H917c-31 0-52-19-52-50V541a9 9 0 0 1 9-9Z"/>
+        <path d="M901.5 490v50M959 490v50" fill="none" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+        <path class="bolt" d="M613 352 589 457H673L562 592 589 492H508Z" fill="#ffa500" stroke="#ffa500" stroke-width="14" stroke-linejoin="round"/>
+      </g>
+      <g class="current" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path class="glow" pathLength="100" d="M734 645.5H389V388L584 229 781.5 388V592C781.5 632 808 654 845 654H887C915 654 931 640 931 612V575"/>
+        <path class="arc a" pathLength="100" d="M734 646 709 639 685 654 660 638 635 654 611 636 586 650 562 641 537 656 512 639 488 652 463 634 438 653 414 635 389 646 398 622 384 599 398 575 378 552 397 528 379 505 398 482 384 458 399 435 380 411 389 388 406 369 435 365 443 334 473 332 480 300 512 300 518 268 550 266 558 237 584 229 609 234 613 267 641 268 653 291 677 297 684 325 714 324 722 352 750 354 758 380 782 388 775 414 790 439 773 464 793 490 772 516 793 541 771 566 782 592 773 604 790 613 778 627 803 625 791 646 812 637 810 657 826 646 832 664 846 645 866 660 887 649 896 664 900 641 910 655 910 638 924 649 920 635 932 637 920 624 941 622 926 612 940 594 926 575"/>
+        <path class="arc b" pathLength="100" d="M734 646 709 640 685 657 660 640 635 655 611 641 586 652 562 634 537 651 512 636 488 653 463 638 438 654 414 640 389 646 394 622 383 599 393 575 383 552 396 528 378 505 396 482 384 458 395 435 377 411 389 388 403 365 433 362 442 333 471 330 480 301 511 299 520 270 552 270 559 238 584 229 605 240 613 267 643 266 652 291 681 292 686 323 716 322 721 353 750 354 759 379 782 388 776 414 792 439 777 464 791 490 772 516 793 541 771 566 782 592 777 604 790 613 780 626 800 627 796 641 814 635 811 655 827 642 833 659 845 648 866 658 887 647 895 660 901 645 911 657 910 638 926 652 919 635 933 637 924 625 940 622 919 611 937 594 921 575"/>
+        <path class="prongs" d="M931 575 901.5 545V482M931 575 959 545V482"/>
+        <path class="sparks" d="M901 470 888 446 904 436 884 400M959 470 974 448 957 434 980 398M930 468 938 444 922 428 934 392M880 480 860 462 864 444 838 428M981 480 1001 464 996 446 1020 432"/>
+      </g>
+      <g class="words" fill="currentColor">
+          <path fill-rule="evenodd" d="M638 829.4L687.8 829.3C690.2 833.7 692 838.2 695.8 841.6C703.6 848.4 738.5 852 744 841.7C745.5 838.8 744.4 838.9 745.6 835.2L741.8 830.8C726.7 817.6 644.2 832.6 644.7 781.6C645.3 725.8 759.8 727.2 787.9 760.3C794 767.5 795.7 775.5 797.3 784.6L747.7 784.5L741.4 775.2C732.6 767.1 708.3 766.2 698.3 772.5L689.8 781.6C695.2 785.5 699.7 789.1 706.1 790.9C733.3 798.4 801.2 792.9 800.2 835.8C799 889 680.9 886.3 651.6 860.2C642 851.6 639.7 841.6 638 829.4ZM960.5 874.2L943.2 844.6L877.1 844.7L859.9 874.5L810 874.2L882.7 741.2L936.7 741.2L1011.7 874.1L960.5 874.2ZM578.4 874.4L560.5 844.7L494.5 844.7L477.9 874.2L428 874.3L499.7 741.3L553.8 741.2L629.1 874.3L578.4 874.4ZM355.3 874.4L309.2 829.9L293 840.5L292.7 874.2L247.8 874.4L247.7 741.1L293.1 741.1L293.1 800.1L359.9 741.3L418.9 741.4L342.8 804.4L418.9 874.2L355.3 874.4ZM929.5 820.2L909.7 781.8L890.4 820.2L929.5 820.2ZM546.7 819.9L527.3 781.8L508.4 820.1L546.7 819.9Z"/>
+          <path d="M433 913H470C500 913 517 931 517 958.5S500 1004 470 1004H433ZM446 925V992H470C492 992 504 979 504 958.5S492 925 470 925ZM616 910h13v93h-13ZM694.5 938H707v65H694.5Z"/>
+          <path d="M655.5 938v37c0 16 7 24 20 24s25-9 25-25M247.5 963.5H381M880 963.5H1007" fill="none" stroke="currentColor" stroke-width="12"/>
+          <path d="M845.1 974.1L789.9 974.3C794.4 985.2 799.4 994.5 812.6 994.2C816.6 994.1 820.6 993.3 824 991L831 983.9L844.4 983.5C840.8 989.1 837.2 995.1 831.7 999.1C805.7 1018 773.2 992.8 779.9 962.8C786.7 932.8 827.9 926.8 841.1 955.3C843.8 961.1 844.2 967.8 845.1 974.1ZM599.8 973.9L540.1 974C545.1 985.4 550.8 994.5 564.6 994.3C569.1 994.2 574.2 993.3 577.9 990.6L586 983.5L598.7 983.7C594.6 989.5 590.9 995.4 584.9 999.4C561.3 1015.5 527.2 998.3 528.6 969.2C530.4 932.8 581.5 923.6 596.2 956.6C598.6 962 599 968.2 599.8 973.9ZM775.4 1003.4L761.5 1003.6L746.3 980.3L730.8 1003.6L717.3 1003.4L739.3 970.3L718.3 938.4L731.8 938.3L746.5 960.3L760.9 938.4L774.8 938.3L753.4 970.3L775.4 1003.4ZM833.7 964.2L825.3 951.9C822.5 949.4 819.2 947.9 815.4 947.3C802.4 945.2 796 954.3 789.8 964.1L833.7 964.2ZM587.1 964.1L578.8 952.1C570.9 945.2 556.9 945.3 549 952.1C545.4 955.3 543.2 960 540.8 964.1L587.1 964.1Z"/>
+      </g>
+  </svg>
+  <div class="pw"><input type="password" id="pw" autocomplete="current-password" aria-label="Password" placeholder="Password" required><button aria-label="Log in">→</button></div>
+  <p class="err" id="loginErr" role="alert"></p>
+</form>
+
+<div class="narrow card" id="vEmpty" hidden>
+  <h2>No plugs yet</h2>
+  <p class="muted">Find plugs on your network, or enter the address of one.</p>
+  <button class="btn primary" id="addFirst">Add your first plug</button>
+</div>
+
+<main id="vOverview" hidden>
+  <section class="card span-12">
+    <div class="hero">
+      <div class="stats">
+        <div class="stat"><div class="k">Power now</div><div class="v" id="oPower">–</div></div>
+        <div class="stat"><div class="k">Today</div><div class="v" id="oTodayWh">–</div><div class="s" id="oTodayCost"></div></div>
+        <div class="stat"><div class="k">This month</div><div class="v" id="oMonthWh">–</div></div>
+        <div class="stat"><div class="k">Cost this month</div><div class="v" id="oMonthCost">–</div></div>
+        <div class="stat"><div class="k">Average per day</div><div class="v" id="oAvgWh">–</div><div class="s" id="oAvgCost"></div></div>
+        <div class="stat"><div class="k">Switched on</div><div class="v" id="oOn">–</div><div class="s" id="oOnline"></div></div>
+      </div>
+    </div>
+    <div class="note warn" id="oNote"></div>
+  </section>
+  <div class="plugs" id="plugs"></div>
+  <section class="card span-12" id="allEnergy"></section>
+  <section class="card span-12">
+    <div class="row"><h2 style="margin:0">Power, all plugs</h2><span class="spacer"></span><div class="seg" id="oRange"></div></div>
+    <svg class="chart" id="oChart" preserveAspectRatio="none"></svg>
+    <div class="tip" id="oTip"></div>
+  </section>
+  <section class="card span-12">
+    <h2>Activity, all plugs</h2>
+    <div class="events"><table><tbody id="oEvents"></tbody></table></div>
+  </section>
+</main>
+
+<main id="vPlug" hidden>
   <div id="banner"></div>
 
   <section class="card span-12">
@@ -84,12 +102,13 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margi
       <button id="sw" class="switch" aria-label="Power" disabled></button>
       <div class="big"><span id="power">–</span><small>W</small></div>
       <div class="stats">
+        <div class="stat" id="nextStat" hidden><div class="k" id="nextWhat"></div><div class="v" id="nextLeft">–</div><div class="s" id="nextWhy"></div></div>
         <div class="stat"><div class="k">Voltage</div><div class="v" id="volt">–</div></div>
         <div class="stat"><div class="k">Current</div><div class="v" id="amps">–</div></div>
-        <div class="stat"><div class="k">Today</div><div class="v" id="today">–</div></div>
-        <div class="stat"><div class="k">This month</div><div class="v" id="month">–</div></div>
-        <div class="stat"><div class="k">On today</div><div class="v" id="runtime">–</div></div>
-        <div class="stat"><div class="k">Wi-Fi</div><div class="v" id="rssi">–</div></div>
+        <div class="stat"><div class="k">Today</div><div class="v" id="today">–</div><div class="s" id="todayCost"></div></div>
+        <div class="stat"><div class="k">This month</div><div class="v" id="month">–</div><div class="s" id="monthCost"></div></div>
+        <div class="stat"><div class="k">On today</div><div class="v" id="runtime">–</div><div class="s" id="monthRuntime"></div></div>
+        <div class="stat"><div class="k">Wi-Fi</div><div class="v" id="rssi">–</div><div class="s" id="signal"></div></div>
       </div>
     </div>
   </section>
@@ -102,39 +121,35 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margi
         <button data-h="0.25">15m</button><button data-h="1" class="active">1h</button><button data-h="6">6h</button>
         <button data-h="24">24h</button><button data-h="168">7d</button><button data-h="720">30d</button>
       </div>
-      <a class="btn" id="csv" style="text-decoration:none;font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;color:var(--fg)">CSV</a>
+      <a class="btn" id="csv">CSV</a>
     </div>
     <svg class="chart" id="chart" preserveAspectRatio="none"></svg>
     <div class="tip" id="tip"></div>
   </section>
 
-  <section class="card span-6">
-    <div class="row">
-      <h2 style="margin:0">Energy (from the plug)</h2>
-      <span class="spacer"></span>
-      <div class="seg" id="period"><button data-p="day" class="active">Today</button><button data-p="month">Month</button><button data-p="year">Year</button></div>
-    </div>
-    <svg class="chart" id="bars" style="height:180px" preserveAspectRatio="none"></svg>
-    <div class="tip" id="bartip"></div>
-    <dl id="usage" style="margin-top:10px"></dl>
-  </section>
+  <section class="card span-12" id="plugEnergy"></section>
 
   <section class="card span-6">
     <h2>Settings</h2>
-    <div class="row"><label>Name</label><input id="nick" maxlength="64" style="flex:1"><button class="btn" id="nickSave">Save</button></div>
+    <div class="row"><label for="local">Name in this app</label><input id="local" maxlength="64" style="flex:1;min-width:120px"><button class="btn" id="localSave">Save</button><button class="btn" id="localClear" hidden>Use TP-Link name</button></div>
+    <div class="row"><label for="nick">TP-Link name</label><input id="nick" maxlength="64" style="flex:1;min-width:120px" title="Renames the plug itself, so it also changes in the Kasa app"><button class="btn" id="nickSave">Rename plug</button></div>
+    <div class="row"><label for="price">Price per kWh</label><input type="number" id="price" min="0" step="any"> from <span id="priceStart"></span><button class="btn" id="priceSave">Save</button><button class="btn" id="priceClear" hidden>Remove this price</button></div>
+    <div class="note" id="priceNote" style="margin:-4px 0 10px"></div>
+    <div class="row"><label for="confirmOff">Ask before turning off</label><input type="checkbox" id="confirmOff">
     <div class="row"><label>LED</label>
       <div class="seg" id="led"><button data-v="always">On</button><button data-v="night_mode">Night mode</button><button data-v="never">Off</button></div></div>
-    <div class="row"><label>Auto-off</label><input type="checkbox" id="aoOn"> after <input type="number" id="aoMin" min="1" max="1440"> min <button class="btn" id="aoSave">Save</button></div>
+    <div class="row"><label>Auto-off</label><input type="checkbox" id="aoOn"> after <span class="dur" id="aoMin"></span> <button class="btn" id="aoSave">Save</button></div>
     <div class="row"><label>Overload cutoff</label><input type="checkbox" id="ppOn"> above <input type="number" id="ppW" min="1"> W <span class="muted" id="ppMax"></span><button class="btn" id="ppSave">Save</button></div>
     <div class="row"><label>After power loss</label>
       <select id="defState"><option value="last_states">Restore last state</option><option value="on">Always on</option><option value="off">Always off</option></select>
       <button class="btn" id="defSave">Save</button></div>
+    <div class="note" id="savedNote"></div>
   </section>
 
   <section class="card span-6">
     <h2>Timer</h2>
     <div class="row">Turn <select id="cdAct"><option value="0">off</option><option value="1">on</option></select> in
-      <input type="number" id="cdMin" min="1" max="1440" value="30"> min <button class="btn primary" id="cdSet">Start</button>
+      <span class="dur" id="cdMin"></span> <button class="btn primary" id="cdSet">Start</button>
       <button class="btn" id="cdCancel">Cancel</button></div>
     <div class="muted" id="cdState"></div>
     <h2 style="margin-top:18px">Schedules</h2>
@@ -147,269 +162,74 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margi
     <table><tbody id="scList"></tbody></table>
   </section>
 
-  <section class="card span-6">
+  <section class="card span-12">
     <h2>Activity</h2>
     <div class="events"><table><tbody id="events"></tbody></table></div>
   </section>
 
   <section class="card span-12">
     <div class="row"><h2 style="margin:0">Device</h2><span class="spacer"></span>
-      <button class="btn" id="reconnect">Reconnect</button><button class="btn danger" id="reboot">Reboot plug</button></div>
-    <dl id="devinfo"></dl>
+      <button class="btn" id="address">Change address</button><button class="btn" id="reconnect">Reconnect</button><button class="btn danger" id="reboot">Reboot plug</button><button class="btn danger" id="remove">Remove plug</button></div>
+    <dl id="devinfo"></dl><dl id="devextra" style="margin-top:4px"></dl><dl id="usage" style="margin-top:4px"></dl>
   </section>
 </main>
-<div id="toast"></div>
 
-<script>
-"use strict";
-const $ = (id) => document.getElementById(id);
-const DAYS = ["S","M","T","W","T","F","S"];
-let token = "";
-try { token = localStorage.getItem("kasaToken") || ""; } catch {}
-let devId = null, hours = 1, period = "day", es = null, histTimer = null;
+<dialog id="dAdd">
+  <h2>Add a plug</h2>
+  <div class="row"><label for="aAccount">TP-Link account</label><select id="aAccount"></select></div>
+  <h3>Find on your network</h3>
+  <div class="row"><input id="aSubnet" placeholder="network: automatic" aria-label="Network to scan" style="flex:1"><button class="btn" id="aScan">Scan</button></div>
+  <table><tbody id="aFound"></tbody></table>
+  <h3>Or enter its address</h3>
+  <form class="row" id="aManual"><input id="aHost" placeholder="192.168.1.50" aria-label="IP address" required style="flex:1"><input type="number" id="aPort" value="80" min="1" max="65535" aria-label="Port"><button class="btn primary">Add</button></form>
+  <p class="note">Adding logs in once with the chosen account. A plug locks itself after several wrong passwords, so fix config.toml before trying again if it is refused.</p>
+  <p class="err" id="aErr" role="alert"></p>
+  <div class="actions"><button class="btn" data-close>Close</button></div>
+</dialog>
 
-function toast(msg, bad) {
-  const t = $("toast"); t.textContent = msg; t.style.background = bad ? "var(--bad)" : ""; t.classList.add("show");
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3000);
-}
+<dialog id="dPrices">
+  <h2>Electricity price</h2>
+  <div class="row"><label for="pRate">All plugs, per kWh</label><input type="number" id="pRate" min="0" step="any"> from <span id="pStart"></span><button class="btn primary" id="pSave">Save</button><button class="btn" id="pClear">Remove</button></div>
+  <div class="row"><label for="pCur">Currency symbol</label><input id="pCur" maxlength="5" style="width:70px"><button class="btn" id="pCurSave">Save</button></div>
+  <table><thead><tr><th>Plug</th><th class="num">Price today</th><th>Set by</th></tr></thead><tbody id="pList"></tbody></table>
+  <p class="note">A plug's own price comes first, then this one, then the price in the Kasa app. Changes only affect the cost from the date you pick.</p>
+  <div class="actions"><button class="btn" data-close>Close</button></div>
+</dialog>
 
-async function api(path, opts = {}) {
-  const headers = { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) };
-  const r = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
-  if (r.status === 401 && !path.includes("/reconnect")) {
-    const detail = (await r.json().catch(() => ({}))).detail || "";
-    if (detail.startsWith("missing or bad token")) {
-      const t = prompt("API token for this server:");
-      if (t != null) { token = t.trim(); try { localStorage.setItem("kasaToken", token); } catch {} return api(path, opts); }
-    }
-    throw new Error(detail || "unauthorized");
-  }
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail || r.statusText)); }
-  const ct = r.headers.get("content-type") || "";
-  return ct.includes("json") ? r.json() : r.text();
-}
-const dev = (p) => `/api/devices/${encodeURIComponent(devId)}${p}`;
-async function act(fn, ok) { try { await fn(); if (ok) toast(ok); setTimeout(refreshSlow, 400); } catch (e) { toast(e.message, true); } }
+<dialog id="dColor">
+  <h2>Colors</h2>
+  <div id="swatches"></div>
+  <label class="k" for="hue">Hue</label><input type="range" id="hue" min="0" max="360" step="1">
+  <label class="k" for="strength">Strength</label><input type="range" id="strength" min="0" max="1.25" step="0.01">
+  <div class="row" style="margin:16px 0 0"><label for="exact">Match a color</label><input type="color" id="exact"></div>
+  <p class="note">Shades are adjusted so text stays readable. Saved in this browser.</p>
+  <div class="actions"><button class="btn" id="colorReset">Reset</button><button class="btn primary" data-close>Done</button></div>
+</dialog>
 
-const fmt = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
-const fmtWh = (wh) => wh == null ? "–" : wh >= 1000 ? (wh / 1000).toFixed(2) + " kWh" : Math.round(wh) + " Wh";
-const fmtMin = (m) => m == null ? "–" : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
-const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const axisTime = (ts) => new Date(ts * 1000).toLocaleString([], hours > 24 ? { month: "short", day: "numeric" } : { hour: "numeric", minute: "2-digit" });
-const tstr = (ts, long) => new Date(ts * 1000).toLocaleString([], long ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+<dialog id="dConfirm" aria-describedby="kMsg">
+  <h2>Turn off <span id="kName"></span>?</h2>
+  <p id="kMsg"></p>
+  <div class="actions"><button class="btn" id="kNo" autofocus>Cancel</button><button class="btn danger solid" id="kYes"></button></div>
+</dialog>
 
-// ------------------------------------------------------------------ live
-function setStatus(st, err) {
-  const p = $("status"); p.className = "pill " + st; p.textContent = st.replace("_", " ");
-  const b = $("banner");
-  if (st === "auth_failed" || st === "locked") {
-    b.style.display = "block";
-    b.innerHTML = `<b>Plug login ${st === "locked" ? "locked" : "failed"}.</b> ${escapeHtml(err || "")}<br>
-      Polling is paused so repeated attempts don't lock the plug. Fix the credentials in config.toml (your TP-Link account email/password) and restart, or press Reconnect.`;
-  } else if (st === "offline") {
-    b.style.display = "block"; b.innerHTML = `<b>Plug unreachable.</b> ${escapeHtml(err || "")} Retrying with backoff.`;
-  } else b.style.display = "none";
-}
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+<dialog id="dRemove">
+  <h2>Remove <span id="rName"></span>?</h2>
+  <p>It disappears from this app and from the totals. The plug itself is not changed. Its history is kept, and comes back if you add it again.</p>
+  <div class="actions"><button class="btn" data-close>Cancel</button><button class="btn danger" id="rYes">Remove plug</button></div>
+</dialog>
 
-function showSample(s) {
-  if (!s) return;
-  const sw = $("sw"); sw.disabled = false; sw.classList.toggle("on", !!s.on);
-  $("power").textContent = fmt(s.power_w, s.power_w != null && s.power_w < 10 ? 2 : 1);
-  $("volt").textContent = s.voltage_v == null ? "–" : fmt(s.voltage_v) + " V";
-  $("amps").textContent = s.current_a == null ? "–" : fmt(s.current_a, 3) + " A";
-  $("today").textContent = fmtWh(s.today_wh);
-  $("month").textContent = fmtWh(s.month_wh);
-  $("runtime").textContent = fmtMin(s.today_runtime_min);
-  $("rssi").textContent = s.rssi == null ? "–" : s.rssi + " dBm";
-}
+<dialog id="dAddress">
+  <h2>Address and account</h2>
+  <form id="cForm">
+    <div class="row"><label for="cHost">IP address</label><input id="cHost" required style="flex:1"></div>
+    <div class="row"><label for="cPort">Port</label><input type="number" id="cPort" min="1" max="65535" required></div>
+    <div class="row"><label for="cAccount">TP-Link account</label><select id="cAccount"></select></div>
+    <p class="err" id="cErr" role="alert"></p>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
 
-function showSummary(d) {
-  const name = d.name || d.id;
-  $("title").textContent = name; document.title = name + " · Kasa Deluxe";
-  setStatus(d.status, d.error); showSample(d.sample);
-  const i = d.info || {}, tp = d.tpap || {};
-  const rows = [["Model", `${i.model || "?"} (${i.type || "?"})`], ["Firmware", i.fw_ver], ["Hardware", i.hw_ver], ["IP / host", d.host],
-    ["MAC", i.mac || tp.mac], ["Wi-Fi", i.ssid ? `${i.ssid} (${i.rssi} dBm)` : null], ["On for", i.device_on ? fmtMin(Math.round((i.on_time || 0) / 60)) : "off"],
-    ["Overcurrent", i.overcurrent_status], ["Overload", i.power_protection_status], ["Region", i.region],
-    ["TPAP", tp.pake ? `pake ${JSON.stringify(tp.pake)}, tls ${tp.tls}` : null], ["Last poll", d.last_ok ? tstr(d.last_ok) : "never"]];
-  $("devinfo").innerHTML = rows.filter(r => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join("") + ($("devinfo").dataset.extra || "");
-  if (document.activeElement !== $("nick")) $("nick").value = i.nickname || "";
-}
-
-function connectStream() {
-  if (es) es.close();
-  es = new EventSource("/api/stream" + (token ? "?token=" + encodeURIComponent(token) : ""));
-  es.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.device !== devId) return;
-    if (m.kind === "summary") showSummary(m.data);
-    else if (m.kind === "sample") { showSample(m.data); pushLive(m.data); }
-    else if (m.kind === "status") { setStatus(m.data.status, m.data.error); if (m.data.status === "online") refreshSlow(); }
-  };
-  es.onerror = () => { $("status").className = "pill"; $("status").textContent = "server lost"; };
-}
-
-// ------------------------------------------------------------------ chart
-let hist = null;
-function pushLive(s) {
-  if (!hist || hours > 1 || s.power_w == null) return;
-  hist.points.push({ t: s.ts, power_w: s.power_w, power_max_w: s.power_w });
-  const cut = Date.now() / 1000 - hours * 3600; hist.points = hist.points.filter(p => p.t >= cut);
-  hist.until = s.ts; hist.since = s.ts - hours * 3600; drawChart();
-}
-async function loadHistory() {
-  try {
-    hist = await api(dev(`/history?hours=${hours}&points=300`));
-    drawChart();
-  } catch (e) { $("tip").textContent = e.message; }
-  $("csv").href = dev(`/history.csv?hours=${Math.max(hours, 1)}`) + (token ? "&token=" + encodeURIComponent(token) : "");
-}
-function niceMax(v) { if (v <= 0) return 10; const e = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 2, 2.5, 5, 10]) if (m * e >= v) return m * e; return 10 * e; }
-function drawChart() {
-  const svg = $("chart"), bb = svg.getBoundingClientRect(), W = Math.round(bb.width) || 800, H = Math.round(bb.height) || 240, L = 44, R = 8, T = 8, B = 22;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  if (!hist || !hist.points.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No samples recorded in this range yet</text>`; $("tip").textContent = ""; return; }
-  const pts = hist.points.filter(p => p.power_w != null);
-  const ymax = niceMax(Math.max(...pts.map(p => p.power_max_w ?? p.power_w), 1));
-  const x = (t) => L + (t - hist.since) / (hist.until - hist.since) * (W - L - R), y = (v) => T + (1 - v / ymax) * (H - T - B);
-  let g = "";
-  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4; g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? (v / 1000).toFixed(1) + "k" : +v.toFixed(1)}</text>`; }
-  for (let i = 0; i <= 5; i++) { const t = hist.since + (hist.until - hist.since) * i / 5; g += `<text x="${x(t)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === 5 ? "end" : "middle"}">${axisTime(t)}</text>`; }
-  // break the line across gaps longer than 3 buckets
-  const gap = Math.max((hist.bucket_s || 5) * 3, 30);
-  let segs = [], cur = [];
-  pts.forEach((p, i) => { if (i && p.t - pts[i - 1].t > gap) { segs.push(cur); cur = []; } cur.push(p); }); segs.push(cur);
-  for (const s of segs) {
-    if (!s.length) continue;
-    const line = s.map(p => `${x(p.t).toFixed(1)},${y(p.power_w).toFixed(1)}`).join(" ");
-    const peak = s.map(p => `${x(p.t).toFixed(1)},${y(p.power_max_w ?? p.power_w).toFixed(1)}`).join(" ");
-    g += `<polygon fill="var(--chart-fill)" points="${x(s[0].t)},${y(0)} ${line} ${x(s[s.length - 1].t)},${y(0)}"/>`;
-    if (hours > 1) g += `<polyline fill="none" stroke="var(--chart-peak)" stroke-width="1" points="${peak}"/>`;
-    g += `<polyline fill="none" stroke="var(--chart)" stroke-width="1.8" stroke-linejoin="round" points="${line}"/>`;
-  }
-  g += `<line id="cross" class="grid" y1="${T}" y2="${H - B}" style="display:none;stroke:var(--muted)"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" id="hit"/>`;
-  svg.innerHTML = g;
-  const avg = pts.reduce((a, p) => a + p.power_w, 0) / pts.length;
-  const summary = `Avg ${fmt(avg)} W · peak ${fmt(Math.max(...pts.map(p => p.power_max_w ?? p.power_w)))} W · ${fmtWh(hist.energy_wh)} used in range`;
-  $("tip").textContent = summary;
-  $("hit").onmousemove = (ev) => {
-    const r = svg.getBoundingClientRect(), t = hist.since + (ev.clientX - r.left - L) / (r.width - L - R) * (hist.until - hist.since);
-    let best = pts[0]; for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
-    const c = $("cross"); c.style.display = ""; c.setAttribute("x1", x(best.t)); c.setAttribute("x2", x(best.t));
-    $("tip").textContent = `${tstr(best.t, true)} · ${fmt(best.power_w)} W` + (best.voltage_v ? ` · ${fmt(best.voltage_v)} V` : "") + (hours > 1 ? ` · peak ${fmt(best.power_max_w)} W` : "");
-  };
-  $("hit").onmouseleave = () => { $("cross").style.display = "none"; $("tip").textContent = summary; };
-}
-
-async function loadBars() {
-  const svg = $("bars"), bb = svg.getBoundingClientRect(), W = Math.round(bb.width) || 500, H = Math.round(bb.height) || 180, L = 36, B = 20, T = 6;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  let d;
-  try { d = await api(dev(`/energy-history?period=${period}`)); } catch (e) { svg.innerHTML = ""; $("bartip").textContent = e.message; return; }
-  const data = d.data || [], n = data.length;
-  if (!n) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No data</text>`; return; }
-  const ymax = niceMax(Math.max(...data, 1)), bw = (W - L) / n;
-  const label = (i) => period === "day" ? `${i}:00` : period === "month" ? `Day ${i + 1}` : new Date(2000, i, 1).toLocaleString([], { month: "short" });
-  let g = "";
-  for (let i = 0; i <= 3; i++) { const v = ymax * i / 3, yy = T + (1 - v / ymax) * (H - T - B); g += `<line class="grid" x1="${L}" x2="${W}" y1="${yy}" y2="${yy}"/><text x="${L - 4}" y="${yy + 4}" text-anchor="end">${+v.toFixed(0)}</text>`; }
-  data.forEach((v, i) => {
-    const h = v / ymax * (H - T - B);
-    g += `<rect x="${L + i * bw + bw * .15}" y="${H - B - h}" width="${bw * .7}" height="${Math.max(h, v ? 1 : 0)}" rx="2" fill="var(--chart)" data-i="${i}"><title>${label(i)}: ${v} Wh</title></rect>`;
-    const step = Math.ceil(n / 8);
-    if (i % step === 0) g += `<text x="${L + i * bw + bw / 2}" y="${H - 5}" text-anchor="middle">${period === "day" ? i : period === "month" ? i + 1 : label(i)}</text>`;
-  });
-  svg.innerHTML = g;
-  const total = data.reduce((a, b) => a + b, 0);
-  $("bartip").textContent = `${fmtWh(total)} ${period === "day" ? "today" : period === "month" ? "this month" : "this year"} (Wh per ${period === "day" ? "hour" : period === "month" ? "day" : "month"})`;
-  svg.querySelectorAll("rect[data-i]").forEach(r => r.onmouseenter = () => $("bartip").textContent = `${label(+r.dataset.i)}: ${data[+r.dataset.i]} Wh`);
-}
-
-// ------------------------------------------------------------------ slow refresh
-async function refreshSlow() {
-  if (!devId) return;
-  const [st, use, ev] = await Promise.allSettled([api(dev("/settings")), api(dev("/usage")), api(dev("/events?limit=60"))]);
-  if (st.status === "fulfilled") showSettings(st.value);
-  if (use.status === "fulfilled") showUsage(use.value);
-  if (ev.status === "fulfilled") $("events").innerHTML = ev.value.map(e => `<tr><td class="muted" style="white-space:nowrap">${tstr(e.ts, true)}</td><td>${escapeHtml(e.kind)}</td><td class="muted">${escapeHtml(e.detail || "")}</td></tr>`).join("") || `<tr><td class="muted">No activity yet</td></tr>`;
-}
-function showUsage(u) {
-  const pu = (u.get_device_usage || {}).power_usage || {}, tu = (u.get_device_usage || {}).time_usage || {};
-  const price = u.get_electricity_price_config || {};
-  const rows = [["Last 7 days", `${fmtWh(pu.past7)} · on ${fmtMin(tu.past7)}`], ["Last 30 days", `${fmtWh(pu.past30)} · on ${fmtMin(tu.past30)}`]];
-  if (price.constant_price) rows.push(["Est. cost (30d)", `${((pu.past30 || 0) / 1000 * price.constant_price / 1000).toFixed(2)} (at ${price.constant_price / 1000}/kWh)`]);
-  $("usage").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
-}
-function showSettings(s) {
-  const led = s.get_led_info || {}; document.querySelectorAll("#led button").forEach(b => b.classList.toggle("active", b.dataset.v === led.led_rule));
-  const ao = s.get_auto_off_config || {}; if (!isEditing("aoMin")) { $("aoOn").checked = !!ao.enable; $("aoMin").value = ao.delay_min ?? 120; }
-  const pp = s.get_protection_power || {}, mx = (s.get_max_power || {}).max_power;
-  if (!isEditing("ppW")) { $("ppOn").checked = !!pp.enabled; $("ppW").value = pp.protection_power || ""; }
-  $("ppMax").textContent = mx ? `(max ${mx})` : ""; if (mx) $("ppW").max = mx;
-  const cd = s.get_countdown_rules || {}, active = (cd.rule_list || []).find(r => r.enable);
-  $("cdState").textContent = active ? `Will turn ${active.desired_states?.on ? "on" : "off"} in ${fmtMin(Math.ceil((active.remain ?? active.delay) / 60))}` : "No timer running";
-  const sc = (s.get_schedule_rules || {}).rule_list || [];
-  $("scList").innerHTML = sc.length ? sc.map(r => `<tr><td>${hhmm(r.s_min || 0)}</td><td>turn ${r.desired_states?.on ? "on" : "off"}</td>
-      <td class="muted">${weekdays(r.week_day)}</td>
-      <td><input type="checkbox" ${r.enable ? "checked" : ""} data-sid="${escapeHtml(r.id)}" title="enabled"></td>
-      <td><button class="btn danger" data-del="${escapeHtml(r.id)}">Delete</button></td></tr>`).join("") : `<tr><td class="muted">No schedules</td></tr>`;
-  const m = s.get_matter_setup_info || {}, fw = s.get_latest_fw || {};
-  const extra = [["Matter pairing code", m.setup_code ? m.setup_code.replace(/^(\d{4})(\d{3})(\d+)$/, "$1-$2-$3") : null], ["Matter QR payload", m.setup_payload],
-    ["Firmware update", fw.need_to_upgrade ? `available: ${fw.fw_ver}` : fw.fw_ver ? "up to date" : null]];
-  $("devinfo").dataset.extra = extra.filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join("");
-  api(dev("")).then(showSummary).catch(() => {});
-}
-const isEditing = (id) => document.activeElement === $(id);
-function weekdays(mask) { if (mask === 127 || mask == null) return "every day"; if (mask === 62) return "weekdays"; if (mask === 65) return "weekends"; return DAYS.map((d, i) => mask & (1 << i) ? d : "·").join(""); }
-
-// ------------------------------------------------------------------ wiring
-$("sw").onclick = () => { const on = !$("sw").classList.contains("on"); $("sw").classList.toggle("on", on); act(() => api(dev("/power"), { method: "POST", body: { on } })); };
-document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", x === b)); hours = +b.dataset.h; try { localStorage.setItem("kasaHours", hours); } catch {} loadHistory();
-});
-document.querySelectorAll("#period button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#period button").forEach(x => x.classList.toggle("active", x === b)); period = b.dataset.p; loadBars();
-});
-document.querySelectorAll("#led button").forEach(b => b.onclick = () => act(() => api(dev("/led"), { method: "PUT", body: { rule: b.dataset.v } }), "LED updated"));
-$("nickSave").onclick = () => act(() => api(dev("/name"), { method: "PUT", body: { name: $("nick").value.trim() } }), "Renamed");
-$("aoSave").onclick = () => act(() => api(dev("/auto-off"), { method: "PUT", body: { enable: $("aoOn").checked, delay_min: +$("aoMin").value || null } }), "Auto-off saved");
-$("ppSave").onclick = () => act(() => api(dev("/protection"), { method: "PUT", body: { enabled: $("ppOn").checked, threshold_w: +$("ppW").value || null } }), "Overload protection saved");
-$("defSave").onclick = () => { const v = $("defState").value; act(() => api(dev("/default-state"), { method: "PUT", body: v === "last_states" ? { type: v } : { type: "custom", on: v === "on" } }), "Saved"); };
-$("cdSet").onclick = () => act(() => api(dev("/countdown"), { method: "POST", body: { seconds: Math.round(+$("cdMin").value * 60), on: $("cdAct").value === "1" } }), "Timer started");
-$("cdCancel").onclick = () => act(() => api(dev("/countdown"), { method: "DELETE" }), "Timer cancelled");
-$("scDays").innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" checked><span>${d}</span></label>`).join("");
-$("scAdd").onclick = () => {
-  const [h, m] = $("scTime").value.split(":").map(Number);
-  const mask = [...$("scDays").querySelectorAll("input:checked")].reduce((a, c) => a | (1 << +c.value), 0);
-  if (!mask) return toast("Pick at least one day", true);
-  act(() => api(dev("/schedules"), { method: "POST", body: { minute_of_day: h * 60 + m, on: $("scAct").value === "1", week_days: mask } }), "Schedule added");
-};
-$("scList").onclick = (ev) => {
-  const del = ev.target.dataset.del, sid = ev.target.dataset.sid;
-  if (del && confirm("Delete this schedule?")) act(() => api(dev(`/schedules/${encodeURIComponent(del)}`), { method: "DELETE" }), "Deleted");
-  if (sid) act(() => api(dev(`/schedules/${encodeURIComponent(sid)}`), { method: "PATCH", body: { enabled: ev.target.checked } }));
-};
-$("reconnect").onclick = () => act(() => api(dev("/reconnect"), { method: "POST" }), "Reconnecting…");
-$("reboot").onclick = () => confirm("Reboot the plug? Power to the load is interrupted briefly.") && act(() => api(dev("/reboot"), { method: "POST" }), "Rebooting");
-$("devsel").onchange = () => selectDevice($("devsel").value);
-window.addEventListener("resize", () => { drawChart(); });
-
-async function selectDevice(id) {
-  devId = id; try { localStorage.setItem("kasaDevice", id); } catch {}
-  showSummary(await api(dev(""))); loadHistory(); loadBars(); refreshSlow();
-}
-
-(async function init() {
-  try { const h = +localStorage.getItem("kasaHours"); if (h) { hours = h; document.querySelectorAll("#range button").forEach(x => x.classList.toggle("active", +x.dataset.h === h)); } } catch {}
-  let devices;
-  try { devices = await api("/api/devices"); } catch (e) { setStatus("offline", e.message); return; }
-  if (!devices.length) { $("banner").style.display = "block"; $("banner").textContent = "No devices configured. Add one to config.toml."; return; }
-  const sel = $("devsel"); sel.innerHTML = devices.map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join(""); sel.hidden = devices.length < 2;
-  let saved = null; try { saved = localStorage.getItem("kasaDevice"); } catch {}
-  const first = devices.find(d => d.id === saved) ? saved : devices[0].id; sel.value = first;
-  connectStream(); await selectDevice(first);
-  clearInterval(histTimer); histTimer = setInterval(() => { if (hours > 1) loadHistory(); refreshSlow(); }, 60000);
-})();
-</script>
+<div id="toast" role="status"></div>
+<script src="/static/app.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "python-kasa-deluxe"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local control, energy logging and a web UI for TPAP-only Kasa/Tapo plugs (KP125M)"
 readme = "README.md"
 license = "GPL-3.0-or-later"

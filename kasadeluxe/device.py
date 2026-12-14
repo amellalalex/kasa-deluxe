@@ -153,8 +153,12 @@ class SmartPlug:
             power_w = float(cp["current_power"])
         elif "current_power" in eu:
             power_w = eu["current_power"] / 1000
+        ts = time.time()
+        # The plug's own date, so its "today" counter is filed under the right day around midnight.
+        local = str(eu.get("local_time") or "")[:10] or time.strftime("%Y-%m-%d", time.localtime(ts))
         return {
-            "ts": time.time(),
+            "ts": ts,
+            "day": local,
             "on": bool(info.get("device_on")) if isinstance(info, dict) else None,
             "power_w": power_w,
             "voltage_v": em["voltage_mv"] / 1000 if "voltage_mv" in em else None,
@@ -163,7 +167,11 @@ class SmartPlug:
             "today_wh": eu.get("today_energy"),
             "month_wh": eu.get("month_energy"),
             "today_runtime_min": eu.get("today_runtime"),
+            "month_runtime_min": eu.get("month_runtime"),
             "rssi": info.get("rssi") if isinstance(info, dict) else None,
+            "signal_level": info.get("signal_level") if isinstance(info, dict) else None,
+            "auto_off_remain_s": info.get("auto_off_remain_time")
+            if isinstance(info, dict) and info.get("device_on") and info.get("auto_off_status") == "on" else None,
         }
 
     async def energy_usage(self) -> dict:
@@ -183,6 +191,12 @@ class SmartPlug:
         return await self.call("get_electricity_price_config")
 
     # ----------------------------------------------------------- settings
+    async def usage(self) -> dict[str, Any]:
+        res = await self.multi(
+            [("get_energy_usage", None), ("get_device_usage", None), ("get_electricity_price_config", None)]
+        )
+        return {k: (v if not isinstance(v, DeviceError) else {"error": v.code}) for k, v in res.items()}
+
     async def settings(self) -> dict[str, Any]:
         res = await self.multi(
             [
@@ -272,4 +286,4 @@ class SmartPlug:
         await self.call("edit_schedule_rule", {**rule, "enable": bool(enabled)})
 
     async def remove_schedules(self, rule_ids: list[str]) -> None:
-        await self.call("remove_schedule_rules", {"remove_ids": list(rule_ids)})
+        await self.call("remove_schedule_rules", {"remove_all": False, "rule_list": [{"id": i} for i in rule_ids]})
